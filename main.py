@@ -46,8 +46,8 @@ def make_env():
     return _thunk
 
 if __name__ == '__main__':
-    # Number of parallel environments (matching CPU capability)
-    num_envs = 8
+    # Dynamically scale to all available CPU threads
+    num_envs = os.cpu_count() or 12
 
     env = gym.vector.AsyncVectorEnv([make_env() for _ in range(num_envs)])
     states = env.reset()
