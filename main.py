@@ -57,7 +57,13 @@ if __name__ == '__main__':
 
     checkpoint = None
     action_space_n = 2  # right, jump right
-    mario = Mario(state_dim=(4, 84, 84), action_dim=action_space_n, save_dir=save_dir, checkpoint=checkpoint)
+    mario = Mario(
+        state_dim=(4, 84, 84),
+        action_dim=action_space_n,
+        save_dir=save_dir,
+        checkpoint=checkpoint,
+        learn_every=num_envs
+    )
 
     logger = MetricLogger(save_dir)
 

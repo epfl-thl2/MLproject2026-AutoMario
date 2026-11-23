@@ -7,7 +7,7 @@ from collections import deque
 
 
 class Mario:
-    def __init__(self, state_dim, action_dim, save_dir, checkpoint=None):
+    def __init__(self, state_dim, action_dim, save_dir, checkpoint=None, learn_every=None):
         self.state_dim = state_dim
         self.action_dim = action_dim
         self.memory = deque(maxlen=100000)
@@ -20,7 +20,7 @@ class Mario:
 
         self.curr_step = 0
         self.burnin = 1e5
-        self.learn_every = 12  # 1 update per full step across the 12 parallel environments
+        self.learn_every = learn_every if learn_every is not None else (os.cpu_count() or 12)
         self.sync_every = 1e4   # no. of experiences between Q_target & Q_online sync
 
         self.save_every = 5e5   # no. of experiences between saving Mario Net
