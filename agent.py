@@ -1,5 +1,5 @@
 import torch
-import random, numpy as np
+import os, random, numpy as np
 from pathlib import Path
 
 from neural import MarioNet
@@ -52,7 +52,7 @@ class Mario:
 
         # If any action exploits, compute batched forward pass on GPU
         if not np.all(explore_mask):
-            states_tensor = torch.from_numpy(np.asarray(states_np, dtype=np.float32)).to(self.device)
+            states_tensor = torch.from_numpy(np.asarray(states_np, dtype=np.float32)).to(self.device) / 255.0
             with torch.no_grad():
                 action_values = self.net(states_tensor, model='online')
                 exploit_actions = torch.argmax(action_values, axis=1).cpu().numpy()
@@ -72,21 +72,21 @@ class Mario:
 
     def cache(self, state, next_state, action, reward, done):
         """
-        Store experience to CPU RAM replay buffer cleanly.
+        Store experience to CPU RAM replay buffer as compact uint8 (saves ~16 GB RAM).
         """
-        s = np.asarray(state, dtype=np.float32)
-        ns = np.asarray(next_state, dtype=np.float32)
+        s = np.asarray(state, dtype=np.uint8)
+        ns = np.asarray(next_state, dtype=np.uint8)
         self.memory.append((s, ns, int(action), float(reward), bool(done)))
 
     def recall(self):
         """
-        Retrieve a batch of experiences from CPU memory and move ONLY the batch to GPU.
+        Retrieve a batch of experiences from CPU memory, move ONLY the batch to GPU, and normalize to [0, 1].
         """
         batch = random.sample(self.memory, self.batch_size)
         state, next_state, action, reward, done = zip(*batch)
 
-        state = torch.from_numpy(np.stack(state)).to(self.device)
-        next_state = torch.from_numpy(np.stack(next_state)).to(self.device)
+        state = torch.from_numpy(np.stack(state)).to(self.device, dtype=torch.float32) / 255.0
+        next_state = torch.from_numpy(np.stack(next_state)).to(self.device, dtype=torch.float32) / 255.0
         action = torch.tensor(action, dtype=torch.int64, device=self.device)
         reward = torch.tensor(reward, dtype=torch.float32, device=self.device)
         done = torch.tensor(done, dtype=torch.bool, device=self.device)
