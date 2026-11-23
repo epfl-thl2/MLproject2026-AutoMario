@@ -11,7 +11,7 @@ class Mario:
         self.state_dim = state_dim
         self.action_dim = action_dim
         self.memory = deque(maxlen=100000)
-        self.batch_size = 256
+        self.batch_size = 32
 
         self.exploration_rate = 1
         self.exploration_rate_decay = 0.99999975
@@ -20,7 +20,7 @@ class Mario:
 
         self.curr_step = 0
         self.burnin = 1e5
-        self.learn_every = 3   # no. of experiences between updates to Q_online
+        self.learn_every = 12  # 1 update per full step across the 12 parallel environments
         self.sync_every = 1e4   # no. of experiences between Q_target & Q_online sync
 
         self.save_every = 5e5   # no. of experiences between saving Mario Net
@@ -52,7 +52,6 @@ class Mario:
 
         # If any action exploits, compute batched forward pass on GPU
         if not np.all(explore_mask):
-            # Normalize to [0, 1] float32 on the GPU
             states_tensor = torch.from_numpy(np.asarray(states_np, dtype=np.float32)).to(self.device)
             with torch.no_grad():
                 action_values = self.net(states_tensor, model='online')
@@ -73,22 +72,21 @@ class Mario:
 
     def cache(self, state, next_state, action, reward, done):
         """
-        Store experience to CPU RAM replay buffer as compact uint8 images (cuts RAM by 75%).
+        Store experience to CPU RAM replay buffer cleanly.
         """
-        s = np.asarray(state, dtype=np.uint8) if state.dtype != np.uint8 and np.max(state) > 1.0 else np.asarray(state * 255 if state.dtype != np.uint8 and np.max(state) <= 1.0 else state, dtype=np.uint8)
-        ns = np.asarray(next_state, dtype=np.uint8) if next_state.dtype != np.uint8 and np.max(next_state) > 1.0 else np.asarray(next_state * 255 if next_state.dtype != np.uint8 and np.max(next_state) <= 1.0 else next_state, dtype=np.uint8)
+        s = np.asarray(state, dtype=np.float32)
+        ns = np.asarray(next_state, dtype=np.float32)
         self.memory.append((s, ns, int(action), float(reward), bool(done)))
 
     def recall(self):
         """
-        Retrieve a batch of experiences from CPU memory, transfer to GPU, and normalize to [0, 1].
+        Retrieve a batch of experiences from CPU memory and move ONLY the batch to GPU.
         """
         batch = random.sample(self.memory, self.batch_size)
         state, next_state, action, reward, done = zip(*batch)
 
-        # Transfer as float32 in [0, 1] range to GPU
-        state = torch.from_numpy(np.stack(state)).to(self.device, dtype=torch.float32) / 255.0
-        next_state = torch.from_numpy(np.stack(next_state)).to(self.device, dtype=torch.float32) / 255.0
+        state = torch.from_numpy(np.stack(state)).to(self.device)
+        next_state = torch.from_numpy(np.stack(next_state)).to(self.device)
         action = torch.tensor(action, dtype=torch.int64, device=self.device)
         reward = torch.tensor(reward, dtype=torch.float32, device=self.device)
         done = torch.tensor(done, dtype=torch.bool, device=self.device)
