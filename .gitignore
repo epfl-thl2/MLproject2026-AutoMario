@@ -1,0 +1,16 @@
+# Virtual environments
+.venv/
+.venv*/
+
+# Byte-compiled / cache files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Training checkpoints and logs
+checkpoints/
+
+# System / IDE
+.DS_Store
+.idea/
+.vscode/

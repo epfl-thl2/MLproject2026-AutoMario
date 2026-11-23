@@ -19,7 +19,7 @@ class Mario:
         self.gamma = 0.9
 
         self.curr_step = 0
-        self.burnin = 1e5  # min. experiences before training
+        self.burnin = 1e4  # 10,000 steps to start learning much faster
         self.learn_every = 3   # no. of experiences between updates to Q_online
         self.sync_every = 1e4   # no. of experiences between Q_target & Q_online sync
 
@@ -27,73 +27,68 @@ class Mario:
         self.save_dir = save_dir
 
         self.use_cuda = torch.cuda.is_available()
+        self.device = torch.device('cuda:0' if self.use_cuda else 'cpu')
 
-        # Mario's DNN to predict the most optimal action - we implement this in the Learn section
-        self.net = MarioNet(self.state_dim, self.action_dim).float()
-        if self.use_cuda:
-            self.net = self.net.to(device='cuda')
+        # Mario's DNN to predict the most optimal action
+        self.net = MarioNet(self.state_dim, self.action_dim).float().to(self.device)
         if checkpoint:
             self.load(checkpoint)
 
         self.optimizer = torch.optim.Adam(self.net.parameters(), lr=0.00025)
         self.loss_fn = torch.nn.SmoothL1Loss()
 
-
     def act(self, state):
         """
-        Given a state, choose an epsilon-greedy action and update value of step.
-
-        Inputs:
-        state(LazyFrame): A single observation of the current state, dimension is (state_dim)
-        Outputs:
-        action_idx (int): An integer representing which action Mario will perform
+        Given a single state (4, 84, 84) or a batch of states (N, 4, 84, 84),
+        choose epsilon-greedy action(s) and update step counter.
         """
-        # EXPLORE
-        if np.random.rand() < self.exploration_rate:
-            action_idx = np.random.randint(self.action_dim)
+        is_batched = len(state.shape) == 4
+        n_states = state.shape[0] if is_batched else 1
 
-        # EXPLOIT
-        else:
-            state = torch.FloatTensor(state).cuda() if self.use_cuda else torch.FloatTensor(state)
-            state = state.unsqueeze(0)
-            action_values = self.net(state, model='online')
-            action_idx = torch.argmax(action_values, axis=1).item()
+        actions = []
+        # Pre-convert to tensor if exploiting
+        states_tensor = None
+        for i in range(n_states):
+            if np.random.rand() < self.exploration_rate:
+                action_idx = np.random.randint(self.action_dim)
+            else:
+                if states_tensor is None:
+                    states_np = state if is_batched else np.expand_dims(state, 0)
+                    states_tensor = torch.from_numpy(np.array(states_np, dtype=np.float32)).to(self.device)
+                    with torch.no_grad():
+                        action_values = self.net(states_tensor, model='online')
+                        chosen_actions = torch.argmax(action_values, axis=1).cpu().numpy()
+                action_idx = int(chosen_actions[i])
 
-        # decrease exploration_rate
-        self.exploration_rate *= self.exploration_rate_decay
-        self.exploration_rate = max(self.exploration_rate_min, self.exploration_rate)
+            actions.append(action_idx)
+            self.exploration_rate *= self.exploration_rate_decay
+            self.exploration_rate = max(self.exploration_rate_min, self.exploration_rate)
+            self.curr_step += 1
 
-        # increment step
-        self.curr_step += 1
-        return action_idx
+        return actions if is_batched else actions[0]
 
     def cache(self, state, next_state, action, reward, done):
         """
-        Store the experience to self.memory (replay buffer)
-
-        Inputs:
-        state (LazyFrame),
-        next_state (LazyFrame),
-        action (int),
-        reward (float),
-        done(bool))
+        Store experience to CPU RAM replay buffer using lightweight numpy arrays.
         """
-        state = torch.FloatTensor(state).cuda() if self.use_cuda else torch.FloatTensor(state)
-        next_state = torch.FloatTensor(next_state).cuda() if self.use_cuda else torch.FloatTensor(next_state)
-        action = torch.LongTensor([action]).cuda() if self.use_cuda else torch.LongTensor([action])
-        reward = torch.DoubleTensor([reward]).cuda() if self.use_cuda else torch.DoubleTensor([reward])
-        done = torch.BoolTensor([done]).cuda() if self.use_cuda else torch.BoolTensor([done])
-
-        self.memory.append( (state, next_state, action, reward, done,) )
-
+        s = np.asarray(state, dtype=np.float32)
+        ns = np.asarray(next_state, dtype=np.float32)
+        self.memory.append((s, ns, int(action), float(reward), bool(done)))
 
     def recall(self):
         """
-        Retrieve a batch of experiences from memory
+        Retrieve a batch of experiences from CPU memory and move ONLY the batch to GPU.
         """
         batch = random.sample(self.memory, self.batch_size)
-        state, next_state, action, reward, done = map(torch.stack, zip(*batch))
-        return state, next_state, action.squeeze(), reward.squeeze(), done.squeeze()
+        state, next_state, action, reward, done = zip(*batch)
+
+        state = torch.from_numpy(np.stack(state)).to(self.device)
+        next_state = torch.from_numpy(np.stack(next_state)).to(self.device)
+        action = torch.tensor(action, dtype=torch.int64, device=self.device)
+        reward = torch.tensor(reward, dtype=torch.float32, device=self.device)
+        done = torch.tensor(done, dtype=torch.bool, device=self.device)
+
+        return state, next_state, action, reward, done
 
 
     def td_estimate(self, state, action):
