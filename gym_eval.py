@@ -14,12 +14,11 @@ import logging
 import time
 from collections import OrderedDict
 import torch.autograd.profiler as profiler
-import time
 from pprint import pformat, pprint
 from gym.wrappers.monitoring.video_recorder import VideoRecorder
 import crayons
 import numpy as np
-
+from extract_sound import hook_step
 
 gym.logger.set_level(40)
 
@@ -141,6 +140,7 @@ setup_logger(f"{args.env}_mon_log", rf"{args.log_dir}{args.env}_mon_log")
 log = logging.getLogger(f"{args.env}_mon_log")
 env_id = args.env
 env = mario_env(env_id, args)
+hook_step(env)
 d_args = vars(args)
 for k in d_args.keys():
     log.info(f"{crayons.yellow(f'{k}: {d_args[k]}', bold=True)}")
@@ -178,6 +178,7 @@ try:
             player.env.close()
             env_id = f"SuperMarioBros-{((args.episode_start+i_episode)//4)+1}-{((args.episode_start+i_episode)%4)+1}-v0"
             player.env = mario_env(env_id, args)
+            hook_step(player.env)
         if args.load_rms_stats:
             player.env.load("test_env_data")
         player.env.set_training_off()
