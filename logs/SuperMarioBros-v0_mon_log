@@ -1,0 +1,20 @@
+2026-11-25 14:24:16,519 : [33m[1menv: SuperMarioBros-v0[39m[22m
+2026-11-25 14:24:16,519 : [33m[1mnum_episodes: 32[39m[22m
+2026-11-25 14:24:16,519 : [33m[1mload_model_dir: trained_models/[39m[22m
+2026-11-25 14:24:16,519 : [33m[1mlog_dir: logs/[39m[22m
+2026-11-25 14:24:16,519 : [33m[1mrender: True[39m[22m
+2026-11-25 14:24:16,519 : [33m[1mrender_freq: 1[39m[22m
+2026-11-25 14:24:16,519 : [33m[1mmax_episode_length: 100000[39m[22m
+2026-11-25 14:24:16,519 : [33m[1mgpu_id: -1[39m[22m
+2026-11-25 14:24:16,519 : [33m[1mskip_rate: 4[39m[22m
+2026-11-25 14:24:16,519 : [33m[1mseed: 1[39m[22m
+2026-11-25 14:24:16,519 : [33m[1mnew_gym_eval: False[39m[22m
+2026-11-25 14:24:16,519 : [33m[1mhidden_size: 512[39m[22m
+2026-11-25 14:24:16,519 : [33m[1mtime_per_stage: 400[39m[22m
+2026-11-25 14:24:16,520 : [33m[1mtest_single_stages: True[39m[22m
+2026-11-25 14:24:16,520 : [33m[1mepisode_start: 0[39m[22m
+2026-11-25 14:24:16,520 : [33m[1mload_rms_stats: True[39m[22m
+2026-11-25 14:24:16,520 : [33m[1mrecord_video: False[39m[22m
+2026-11-25 14:24:30,738 : [33m[1mTime 00h 00m 14s, episode reward 3146.0, episode length 280, reward mean 3146.0000[39m[22m
+2026-11-25 14:24:44,189 : [33m[1mTime 00h 00m 27s, episode reward 2945.0, episode length 279, reward mean 3045.5000[39m[22m
+2026-11-25 14:24:54,759 : [33m[1mTime 00h 00m 38s, episode reward 2411.0, episode length 217, reward mean 2834.0000[39m[22m
