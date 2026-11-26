@@ -1,0 +1,2 @@
+ Episode    Step   Epsilon     MeanReward     MeanLength       MeanLoss     MeanQValue      TimeDelta                Time
+       0     212     0.100       1329.000        212.000          0.000          0.000         19.300 2026-11-12T17:20:14

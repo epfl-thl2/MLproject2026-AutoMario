@@ -11,6 +11,7 @@ if sys.platform.startswith("linux"):
 
 
 try:
+    pygame.mixer.pre_init(44100, -16, 2, 256)
     pygame.mixer.init()
     jump_sound = pygame.mixer.Sound("sounds/jump_trimmed.mp3")
 except pygame.error as e:

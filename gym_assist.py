@@ -24,6 +24,8 @@ import torch
 
 from environment import mario_env, process_frame, frame_stack, NormalizedEnv, CUSTOM_MOVEMENT
 from model import MarioNET
+from extract_sound import jump_sound
+
 
 gym.logger.set_level(40)
 
@@ -193,9 +195,8 @@ try:
         if lock_steps > 0:
             lock_steps -= 1  # a jump hint is active: ignore flicker until it expires
         else:
-            if hint != last_hint:  # only print when the advice changes
-                print(f"[in ~{lead_s:.1f}s]  {describe(hint)}", flush=True)
-                last_hint = hint
+            if jump_sound and "A" in CUSTOM_MOVEMENT[hint]:
+                jump_sound.play()
             if "A" in CUSTOM_MOVEMENT[hint]:
                 lock_steps = jump_lock_steps
         hx, cx = hx_next, cx_next
