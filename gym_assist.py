@@ -2,7 +2,7 @@
 Human plays Mario, the trained agent only prints what it WOULD do a bit later.
 
 Controls (click the game window first):
-    Arrow keys = move / duck     Z = A (jump)     X = B (run / fireball)     ESC = quit
+    Arrow keys = move / duck     SPACE = A (jump)     X = B (run / fireball)     ESC = quit
 
 How the "a bit before" part works:
     Every step, the emulator state is saved, the agent plays `--lookahead` steps
@@ -43,7 +43,7 @@ parser.add_argument("-la", "--lookahead", type=int, default=8,
                     help="how many agent steps to look ahead (default 8 = ~0.5s at skip 4)")
 parser.add_argument("-jh", "--jump-hold", type=float, default=0.6,
                     help="seconds a JUMP hint stays locked once shown (default 0.6)")
-parser.add_argument("--fps", type=int, default=60, help="emulator frames per second")
+parser.add_argument("--fps", type=int, default=30, help="emulator frames per second")
 parser.add_argument("--scale", type=int, default=2, help="window size multiplier")
 args = parser.parse_args()
 
@@ -125,6 +125,9 @@ def human_action():
         action_for[pressed] = idx
     return action_for[pressed]
 
+def on_ground():
+    # 0x001D: 0 = standing on ground, 1 = jumping, 2 = falling, 3 = flagpole
+    return int(base.ram[0x001D]) == 0
 
 # ----------------------------------------------------------------- agent logic
 @torch.no_grad()
@@ -189,16 +192,19 @@ try:
         if not running:
             break
 
+        grounded = on_ground()          # read BEFORE look_ahead (it rewinds anyway, but this is cleaner)
         a0, hx_next, cx_next = policy(obs, hx, cx)
         plan = look_ahead(a0, hx_next, cx_next)
         hint = plan[-1]
+        wants_jump = "A" in CUSTOM_MOVEMENT[hint]
+
         if lock_steps > 0:
-            lock_steps -= 1  # a jump hint is active: ignore flicker until it expires
-        else:
-            if jump_sound and "A" in CUSTOM_MOVEMENT[hint]:
+            lock_steps -= 1             # a jump hint is active: ignore flicker until it expires
+        elif wants_jump and grounded:
+            if jump_sound:
                 jump_sound.play()
-            if "A" in CUSTOM_MOVEMENT[hint]:
-                lock_steps = jump_lock_steps
+            lock_steps = jump_lock_steps
+        # wants_jump but airborne: stay silent and don't lock
         hx, cx = hx_next, cx_next
 
         obs, _, done, _ = env.step(human_action())
