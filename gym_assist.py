@@ -1,20 +1,30 @@
 """
-Human plays Mario, the trained agent only prints what it WOULD do a bit later.
+Human plays Mario; the trained agent gives AUDIO CUES for jumps, driven by RAM
+position and height instead of by time.
 
 Controls (click the game window first):
-    Arrow keys = move / duck     SPACE = A (jump)     X = B (run / fireball)     ESC = quit
+    Arrow keys = move / duck     Z or SPACE = A (jump)     X = B (run / fireball)     ESC = quit
 
-How the "a bit before" part works:
-    Every step, the emulator state is saved, the agent plays `--lookahead` steps
-    into the future on its own (same frame-skip / preprocessing as training),
-    then the emulator is restored. The action the agent would take at the END of
-    that look-ahead is printed, so you see it ~lookahead*skip/60 seconds early.
+Sounds (all synthesized, so no extract_sound.py needed). ONE rule for jumping:
+    a tone plays while you should hold jump. Press when it starts, let go when it stops.
+    short blip = quick tap, long tone = hold.
+    falling sweep = Mario died.
+
+How it works:
+    1. When no jump is pending, the agent plays up to --horizon steps on its own
+       (emulator saved, then restored) and we record WHERE (world x) it starts its
+       next ground jump, and HOW FAR it rises before releasing A.
+    2. That target x is kept fixed. Each step we estimate the human's speed from
+       their real movement and play the cue when they are --reaction seconds away.
+    3. After a HOLD cue, the tone keeps playing until the human has risen as far as the
+       agent did (or hits the jump apex, since holding does nothing after it), then stops.
 """
 from __future__ import division
 import os
 
 os.environ["OMP_NUM_THREADS"] = "1"
 import argparse
+import math
 from collections import deque
 
 import gym
@@ -24,7 +34,6 @@ import torch
 
 from environment import mario_env, process_frame, frame_stack, NormalizedEnv, CUSTOM_MOVEMENT
 from model import MarioNET
-from extract_sound import jump_sound
 
 
 gym.logger.set_level(40)
@@ -39,12 +48,35 @@ parser.add_argument("-tps", "--time-per-stage", type=int, default=400)
 parser.add_argument("-s", "--seed", type=int, default=1)
 parser.add_argument("-lrs", "--load-rms-stats", action="store_true",
                     help="load saved running-mean obs stats from test_env_data/")
-parser.add_argument("-la", "--lookahead", type=int, default=8,
-                    help="how many agent steps to look ahead (default 8 = ~0.5s at skip 4)")
-parser.add_argument("-jh", "--jump-hold", type=float, default=0.6,
-                    help="seconds a JUMP hint stays locked once shown (default 0.6)")
-parser.add_argument("--fps", type=int, default=30, help="emulator frames per second")
+parser.add_argument("--fps", type=int, default=60, help="emulator frames per second")
 parser.add_argument("--scale", type=int, default=2, help="window size multiplier")
+
+# --- cue timing (the knobs you will actually tune)
+parser.add_argument("--reaction", type=float, default=0.30,
+                    help="seconds before the jump point at which the cue plays")
+parser.add_argument("--horizon", type=int, default=8,
+                    help="agent steps to look ahead for its next jump (16 = ~1 s at skip 4)")
+parser.add_argument("--tap-steps", type=int, default=2,
+                    help="agent holds of <= this many steps are cued as a TAP (no release tick)")
+parser.add_argument("--max-hold", type=int, default=10,
+                    help="longest jump hold (steps) followed in the rollout")
+
+# --- robustness
+parser.add_argument("--min-ground-steps", type=int, default=2,
+                    help="steps Mario must be on the ground before a cue (time to release A)")
+parser.add_argument("--target-ttl", type=int, default=150,
+                    help="steps before an unused jump target is discarded")
+parser.add_argument("--pass-px", type=int, default=8,
+                    help="discard a target once the player is this many px past it")
+parser.add_argument("--replan-every", type=int, default=2,
+                    help="when no target is pending, re-run the rollout every N steps (saves CPU)")
+parser.add_argument("--cue-timeout", type=int, default=12,
+                    help="steps to wait for the player to jump after a cue")
+
+# --- audio / debugging
+parser.add_argument("--audio-buffer", type=int, default=256,
+                    help="mixer buffer in samples (256 = ~6 ms; use 512 if audio crackles)")
+parser.add_argument("--log", action="store_true", help="print cue events and takeoff errors")
 args = parser.parse_args()
 
 torch.manual_seed(args.seed)
@@ -76,6 +108,7 @@ model.load_state_dict(
 model.eval()
 
 # --------------------------------------------------------------------- display
+pygame.mixer.pre_init(44100, -16, 2, args.audio_buffer)  # must come before pygame.init()
 pygame.init()
 H, W = base.screen.shape[:2]
 window = pygame.display.set_mode((W * args.scale, H * args.scale))
@@ -98,6 +131,32 @@ def draw_step(action):
 
 base.step = draw_step  # every frame the wrappers request now gets drawn
 
+# ---------------------------------------------------------------------- sounds
+mix_freq, _, mix_ch = pygame.mixer.get_init()
+
+
+def make_tone(seconds, hz, hz_end=None, vol=0.10, fade_ms=4):
+    """Square-wave beep, optionally sweeping hz -> hz_end, with short fades (no clicks)."""
+    n = max(int(mix_freq * seconds), 2)
+    freq = np.linspace(hz, hz_end if hz_end else hz, n)
+    wave = np.sign(np.sin(2 * np.pi * np.cumsum(freq) / mix_freq))
+    fade = max(1, min(int(fade_ms / 1000 * mix_freq), n // 2))
+    env_ = np.ones(n)
+    if fade_ms:
+        env_[:fade] = np.linspace(0, 1, fade)
+        env_[-fade:] = np.linspace(1, 0, fade)
+    data = (wave * env_ * vol * 32767).astype(np.int16)
+    if mix_ch == 2:
+        data = np.column_stack([data, data])
+    return pygame.sndarray.make_sound(np.ascontiguousarray(data))
+
+
+JUMP_HZ = 700
+snd_tap = make_tone(0.08, JUMP_HZ)                      # quick blip = tap
+snd_hold = make_tone(0.1, JUMP_HZ, fade_ms=0)           # 70 whole cycles: loops seamlessly
+snd_death = make_tone(0.70, 500, 120)                   # descending sweep
+ch_cue, ch_death = pygame.mixer.Channel(0), pygame.mixer.Channel(1)
+
 # ------------------------------------------------------------ human -> action id
 action_for = {frozenset(set(b) - {"NOOP"}): i for i, b in enumerate(CUSTOM_MOVEMENT)}
 
@@ -111,13 +170,13 @@ def human_action():
         pressed.add("left")
     if k[pygame.K_DOWN]:
         pressed.add("down")
-    if k[pygame.K_SPACE]:
+    if k[pygame.K_z] or k[pygame.K_SPACE]:
         pressed.add("A")
     if k[pygame.K_x]:
         pressed.add("B")
     pressed = frozenset(pressed)
     if pressed not in action_for:
-        # Button combo the agent's 10-action set doesn't have (e.g. plain "left").
+        # Button combo the agent's action set doesn't have (e.g. plain "left").
         # Register it as an extra, human-only action; the model's action space is untouched.
         byte = sum(joy._button_map[b] for b in pressed)
         idx = max(joy._action_map) + 1
@@ -125,9 +184,27 @@ def human_action():
         action_for[pressed] = idx
     return action_for[pressed]
 
-def on_ground():
-    # 0x001D: 0 = standing on ground, 1 = jumping, 2 = falling, 3 = flagpole
-    return int(base.ram[0x001D]) == 0
+
+# ------------------------------------------------------------------ RAM helpers
+# Addresses are from memory of the SMB RAM map: verify them with --log / by printing.
+def s8(v):
+    return v - 256 if v > 127 else v
+
+
+def world_x():   return int(base.ram[0x6D]) * 256 + int(base.ram[0x86])  # page*256 + x in page
+def y_pos():     return int(base.ram[0xCE])                              # screen y, grows downward
+def y_speed():   return s8(int(base.ram[0x9F]))                          # negative = rising
+def on_ground(): return int(base.ram[0x1D]) == 0                         # 0 = standing on ground
+
+
+def has_a(a):
+    return "A" in CUSTOM_MOVEMENT[a]
+
+
+def note(msg):
+    if args.log:
+        print(msg, flush=True)
+
 
 # ----------------------------------------------------------------- agent logic
 @torch.no_grad()
@@ -140,49 +217,83 @@ def normalize(x):
     return np.clip((x - norm.obs_rms.mean) / np.sqrt(norm.obs_rms.var + 1e-8), -10.0, 10.0)
 
 
-def look_ahead(a0, hx, cx):
-    """Let the agent play `args.lookahead` steps on its own, then rewind the emulator.
-    Returns the list of actions it chose (index 0 = the action for the current frame)."""
+def rollout(a0, hx, cx):
+    """Let the agent play on its own and find where it NEXT starts a jump from the ground.
+
+    Returns {"x": world x of takeoff, "rise": px it climbs before releasing A,
+             "hold": steps A is held} or None if no jump within --horizon steps.
+    The emulator is rewound afterwards."""
     base._backup()
     saved = {k: v for k, v in vars(base).items() if isinstance(v, (bool, int, float))}
     frames = deque(list(stack.frames), maxlen=4)
-    plan, action = [a0], a0
+    action, prev_a, onset, n = a0, False, None, 0
     try:
-        for _ in range(args.lookahead):
+        while n <= args.horizon + args.max_hold:
+            a = has_a(action)
+            if onset is None:
+                if n > args.horizon:
+                    break
+                if a and not prev_a and on_ground():
+                    onset = {"x": world_x(), "y": y_pos(), "n": n}
+            # following the jump: stop at release, at the apex, or at the hold cap
+            elif (not a) or y_speed() >= 0 or n - onset["n"] >= args.max_hold:
+                break
+            prev_a = a
+
             byte = joy._action_map[action]
             done = False
             for _ in range(args.skip_rate):
                 screen, _, done, _ = raw_step(byte)  # raw_step: no drawing, no pacing
                 if done:
                     break
+            n += 1
             if done:
                 break
             frames.append(process_frame(screen))
             obs = normalize(np.stack(frames, axis=0).reshape(1, 4, 80, 80))
             action, hx, cx = policy(obs, hx, cx)
-            plan.append(action)
+
+        if onset is not None:
+            onset["rise"] = onset["y"] - y_pos()   # height gained when A was released
+            onset["hold"] = n - onset["n"]
     finally:
         base._restore()
         vars(base).update(saved)
-    return plan
+    return onset
 
 
-NICE = {"right": "RIGHT", "left": "LEFT", "down": "DOWN", "A": "JUMP", "B": "RUN", "NOOP": "nothing"}
+# ---------------------------------------------------------------- cue state
+class Cue:
+    """idle -> cued (beep played, waiting for takeoff) -> airborne (waiting for release height) -> idle"""
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.target = None          # pending jump point from the rollout (kept fixed)
+        self.phase = "idle"
+        self.cued_steps = 0
+        self.tap = False
+        self.rise = 0
+        self.fired_x = 0
+        self.takeoff_y = 0
+        self.last_ground_y = 0
+        self.last_ground_x = 0
+        self.click_done = True
+        self.ground_steps = 0
+        self.plan_wait = 0
+        self.dying = False
 
 
-def describe(a):
-    return " + ".join(NICE[b] for b in CUSTOM_MOVEMENT[a])
-
-
-# ------------------------------------------------------------------- main loop
-lead_s = args.lookahead * args.skip_rate / 60.0
+V_MIN = 0.3   # px/frame: slower than this counts as "not approaching" (no cue, no division blowup)
+st = Cue()
+x_hist = deque(maxlen=4)
+errs = []     # takeoff x minus target x for each guided jump (+ = player jumped late)
 zeros = lambda: torch.zeros(1, args.hidden_size)
 
+# ------------------------------------------------------------------- main loop
 obs = env.reset()
 hx, cx = zeros(), zeros()
-last_hint = None
-lock_steps = 0
-jump_lock_steps = max(1, int(args.jump_hold * 60 / args.skip_rate))
 running = True
 try:
     while running:
@@ -192,29 +303,98 @@ try:
         if not running:
             break
 
-        grounded = on_ground()          # read BEFORE look_ahead (it rewinds anyway, but this is cleaner)
-        a0, hx_next, cx_next = policy(obs, hx, cx)
-        plan = look_ahead(a0, hx_next, cx_next)
-        hint = plan[-1]
-        wants_jump = "A" in CUSTOM_MOVEMENT[hint]
+        # ---- read the human's real state
+        g, x, y, vy = on_ground(), world_x(), y_pos(), y_speed()
+        x_hist.append(x)
+        vx = (x_hist[-1] - x_hist[0]) / (max(len(x_hist) - 1, 1) * args.skip_rate)  # px per frame
+        st.ground_steps = st.ground_steps + 1 if g else 0
+        if g:
+            st.last_ground_y, st.last_ground_x = y, x
 
-        if lock_steps > 0:
-            lock_steps -= 1             # a jump hint is active: ignore flicker until it expires
-        elif wants_jump and grounded:
-            if jump_sound:
-                jump_sound.play()
-            lock_steps = jump_lock_steps
-        # wants_jump but airborne: stay silent and don't lock
+        a0, hx_next, cx_next = policy(obs, hx, cx)  # also keeps the LSTM state in sync
+
+        # ---- 1) follow a guided jump: takeoff, then the release tick by height
+        if st.phase == "cued":
+            st.cued_steps += 1
+            if not g and vy < 0:
+                st.phase = "airborne"
+                st.takeoff_y = st.last_ground_y
+                st.click_done = st.tap            # taps are a single blip, nothing to stop
+                errs.append(st.last_ground_x - st.fired_x)
+                note(f"takeoff x={st.last_ground_x} target={st.fired_x} err={errs[-1]:+d}px")
+            elif st.cued_steps > args.cue_timeout:
+                st.phase = "idle"
+                ch_cue.fadeout(15)
+        elif st.phase == "airborne":
+            if g:
+                st.phase = "idle"
+                ch_cue.fadeout(15)
+            elif not st.click_done and (st.takeoff_y - y >= st.rise or vy >= 0):
+                ch_cue.fadeout(15)                # tone stops = let go (or apex: holding is pointless)
+                st.click_done = True
+                note(f"release  rose={st.takeoff_y - y}px (agent rose {st.rise}px)")
+
+        # ---- 2) drop a stale target
+        if st.target:
+            st.target["ttl"] -= 1
+            if st.target["ttl"] <= 0 or x - st.target["x"] > args.pass_px:
+                st.target = None
+
+        # ---- 3) look for the agent's next jump (only when nothing is pending)
+        if st.phase == "idle" and st.target is None and not st.dying:
+            st.plan_wait -= 1
+            if st.plan_wait <= 0:
+                st.plan_wait = args.replan_every
+                st.target = rollout(a0, hx_next, cx_next)
+                if st.target:
+                    st.target["ttl"] = args.target_ttl
+                    note(f"target x={st.target['x']} (now {x}) hold={st.target['hold']} "
+                         f"rise={st.target['rise']}px")
+
+        # ---- 4) fire the cue when the human is --reaction seconds from the jump point
+        if (st.target and st.phase == "idle" and g and not st.dying
+                and st.ground_steps >= args.min_ground_steps):
+            dx = st.target["x"] - x
+            if dx <= 0:
+                eta = 0.0
+            elif vx > V_MIN:
+                eta = dx / vx / 60.0
+            else:
+                eta = math.inf
+            if eta <= args.reaction:
+                t = st.target
+                st.tap = t["hold"] <= args.tap_steps
+                if st.tap:
+                    ch_cue.play(snd_tap)
+                else:
+                    ch_cue.play(snd_hold, loops=-1)   # keeps sounding until release height
+                st.phase, st.cued_steps = "cued", 0
+                st.rise, st.fired_x = t["rise"], t["x"]
+                st.target = None
+                note(f"CUE {'TAP' if st.tap else 'HOLD'} at x={x} (target {st.fired_x}, eta={eta:.2f}s)")
         hx, cx = hx_next, cx_next
 
+        # ---- the human's move
         obs, _, done, _ = env.step(human_action())
+
+        # ---- death sound, once per death
+        dying_now = bool(base._is_dying or base._is_dead)
+        if dying_now and not st.dying:
+            pygame.mixer.stop()
+            ch_death.play(snd_death)
+            st.target, st.phase = None, "idle"
+        st.dying = dying_now
+
         if done:
             obs = env.reset()
             hx, cx = zeros(), zeros()
-            last_hint = None
-            lock_steps = 0
+            st.reset()
+            x_hist.clear()
 except KeyboardInterrupt:
     pass
 finally:
+    if errs:
+        print(f"guided jumps: {len(errs)}  mean takeoff error: {np.mean(errs):+.1f}px  "
+              f"mean |error|: {np.mean(np.abs(errs)):.1f}px  (+ = player jumped late)")
     env.close()
     pygame.quit()
