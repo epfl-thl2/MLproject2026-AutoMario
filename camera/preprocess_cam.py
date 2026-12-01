@@ -29,7 +29,6 @@ class CameraToMarioNetPipeline:
         Orders 4 arbitrary points consistently as:
         [top-left, top-right, bottom-right, bottom-left]
         """
-    pts = np.array(pts, dtype=np.float32).reshape(4, 2)
     rect = np.zeros((4, 2), dtype=np.float32)
 
     s = pts.sum(axis=1)
