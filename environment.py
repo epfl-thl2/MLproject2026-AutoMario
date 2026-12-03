@@ -417,7 +417,12 @@ class HumanNoise(gym.Wrapper):
     def __init__(self, env, follow_prob=0.7, delay_range=(4, 10), burst_prob=0.02):
         super().__init__(env)
         self.follow_prob, self.delay_range, self.burst_prob = follow_prob, delay_range, burst_prob
-
+        self.queue = deque()
+        self.delay = delay_range[0]
+        self.burst_left = 0
+        self.burst_action = 0
+        self.last = 0
+    
     def reset(self, **kw):
         self.queue = deque()
         self.delay = random.randint(*self.delay_range)
