@@ -428,8 +428,9 @@ class HumanNoise(gym.Wrapper):
     def step(self, advised):
         # human starts a "ignore advice" burst occasionally
         if self.burst_left == 0 and random.random() < self.burst_prob:
-            self.burst_left = random.randint(5, 40)
+            self.burst_left = random.randint(*self.burst_range)
             self.burst_action = self.env.action_space.sample()
+            self.queue.clear()
         if self.burst_left > 0:
             self.burst_left -= 1
             executed = self.burst_action
