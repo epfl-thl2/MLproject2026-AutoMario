@@ -29,7 +29,7 @@ def train(rank, args, shared_model, optimizer):
         else:
             env_id = "SuperMarioBros-v0"
     hidden_size = args.hidden_size
-    env = mario_env(env_id, args)
+    env = mario_env(env_id, args, noise=True)
     if optimizer is None:
         if args.optimizer == "RMSprop":
             optimizer = optim.RMSprop(shared_model.parameters(), lr=args.lr)
