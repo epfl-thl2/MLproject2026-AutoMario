@@ -414,9 +414,9 @@ class NormalizedEnv(ObservationWrapper):
 
 
 class HumanNoise(gym.Wrapper):
-    def __init__(self, env, follow_prob=0.7, delay_range=(4, 10), burst_prob=0.02):
+    def __init__(self, env, follow_prob=0.7, delay_range=(4, 10), burst_prob=0.02, burst_range=(3, 15)):
         super().__init__(env)
-        self.follow_prob, self.delay_range, self.burst_prob = follow_prob, delay_range, burst_prob
+        self.follow_prob, self.delay_range, self.burst_prob, self.burst_range = follow_prob, delay_range, burst_prob, burst_range
         self.queue = deque()
         self.delay = delay_range[0]
         self.burst_left = 0
