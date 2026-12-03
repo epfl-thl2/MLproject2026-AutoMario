@@ -79,7 +79,7 @@ word_stage_time = {
 }
 
 
-def mario_env(env_id, args, noise=False):
+def mario_env(env_id, args, noise=True):
     env = gym.make(env_id)
     env = EpisodicLifeEnv(env, args.time_per_stage)
     env = NoopResetEnv(env, noop_max=30)
