@@ -1,0 +1,6 @@
+runs/
+weights/
+__pycache__/
+*.pt
+*.onnx
+*.engine
