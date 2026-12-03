@@ -79,7 +79,7 @@ word_stage_time = {
 }
 
 
-def mario_env(env_id, args):
+def mario_env(env_id, args, noise=False):
     env = gym.make(env_id)
     env = EpisodicLifeEnv(env, args.time_per_stage)
     env = NoopResetEnv(env, noop_max=30)
@@ -90,6 +90,8 @@ def mario_env(env_id, args):
     env = frame_stack(env)
     env = NormalizedEnv(env)
     env = JoypadSpace(env, CUSTOM_MOVEMENT)
+    if noise:                                   # new
+        env = HumanNoise(env, follow_prob=0.7, delay_range=(3, 10))
     return env
 
 
@@ -409,3 +411,32 @@ class NormalizedEnv(ObservationWrapper):
     def save(self, path):
         with open(f"{path}/obs_rms.pkl", "wb") as file_handler:
             pickle.dump(self.obs_rms, file_handler)
+
+
+class HumanNoise(gym.Wrapper):
+    def __init__(self, env, follow_prob=0.7, delay_range=(8, 30), burst_prob=0.02):
+        super().__init__(env)
+        self.follow_prob, self.delay_range, self.burst_prob = follow_prob, delay_range, burst_prob
+
+    def reset(self, **kw):
+        self.queue = deque()
+        self.delay = random.randint(*self.delay_range)
+        self.burst_left, self.burst_action = 0, 0
+        self.last = 0
+        return self.env.reset(**kw)
+
+    def step(self, advised):
+        # human starts a "ignore advice" burst occasionally
+        if self.burst_left == 0 and random.random() < self.burst_prob:
+            self.burst_left = random.randint(5, 40)
+            self.burst_action = self.env.action_space.sample()
+        if self.burst_left > 0:
+            self.burst_left -= 1
+            executed = self.burst_action
+        else:
+            # delayed, probabilistic compliance
+            self.queue.append(advised)
+            delayed = self.queue.popleft() if len(self.queue) > self.delay else self.last
+            executed = delayed if random.random() < self.follow_prob else self.last
+        self.last = executed
+        return self.env.step(executed)
