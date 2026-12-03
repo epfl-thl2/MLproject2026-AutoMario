@@ -16,7 +16,7 @@ from wrappers import ResizeObservation, SkipFrame
 import os
 os.environ['KMP_DUPLICATE_LIB_OK']='True'
 
-import random, datetime, time
+import random, datetime, time, argparse
 from pathlib import Path
 import numpy as np
 
@@ -45,6 +45,21 @@ def make_env():
     return _thunk
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description="Train Mario RL agent")
+    parser.add_argument(
+        "--checkpoint",
+        type=str,
+        default=None,
+        help="Path to checkpoint to resume training from (e.g. checkpoints/.../mario_net_12.chkpt)"
+    )
+    parser.add_argument(
+        "--episodes",
+        type=int,
+        default=40000,
+        help="Number of episodes to train in this session (default: 40000)"
+    )
+    args = parser.parse_args()
+
     # Dynamically scale to all available CPU threads
     num_envs = os.cpu_count() or 12
 
@@ -54,7 +69,7 @@ if __name__ == '__main__':
     save_dir = Path('checkpoints') / datetime.datetime.now().strftime('%Y-%m-%dT%H-%M-%S')
     save_dir.mkdir(parents=True)
 
-    checkpoint = None
+    checkpoint = Path(args.checkpoint) if args.checkpoint else None
     action_space_n = 2  # right, jump right
     mario = Mario(
         state_dim=(4, 84, 84),
@@ -66,18 +81,33 @@ if __name__ == '__main__':
 
     logger = MetricLogger(save_dir)
 
-    target_episodes = 40000
-    completed_episodes = 0
+    episodes_trained_this_run = 0
+    episodes_target = args.episodes
+    total_episodes_completed = 0
+
+    # If resuming from checkpoint, restore previous episode count as baseline
+    if checkpoint:
+        log_file = checkpoint.parent / 'log'
+        if log_file.exists():
+            try:
+                with open(log_file) as f:
+                    lines = [l.strip() for l in f if l.strip()]
+                if len(lines) > 1:
+                    last_parts = lines[-1].split()
+                    total_episodes_completed = int(last_parts[0])
+                    print(f"Resuming training from episode {total_episodes_completed} (step {mario.curr_step})")
+            except Exception as e:
+                print(f"Could not parse prior episode count from log: {e}")
 
     # Per-env episode tracking
     ep_rewards = [0.0] * num_envs
     ep_lengths = [0] * num_envs
     ep_start_times = [time.time()] * num_envs
 
-    print(f"Starting training with {num_envs} parallel environments on {mario.device}...")
+    print(f"Starting training for {episodes_target} episodes with {num_envs} parallel environments on {mario.device}...")
 
     try:
-        while completed_episodes < target_episodes:
+        while episodes_trained_this_run < episodes_target:
             # 1. Batched agent action selection
             actions = mario.act(states)
 
@@ -91,7 +121,8 @@ if __name__ == '__main__':
                 ep_lengths[i] += 1
 
                 if dones[i]:
-                    completed_episodes += 1
+                    episodes_trained_this_run += 1
+                    total_episodes_completed += 1
                     duration = np.round(time.time() - ep_start_times[i], 3)
                     logger.log_episode(
                         ep_reward=ep_rewards[i],
@@ -99,9 +130,9 @@ if __name__ == '__main__':
                         ep_time=duration
                     )
 
-                    if completed_episodes % 20 == 0:
+                    if episodes_trained_this_run % 20 == 0:
                         logger.record(
-                            episode=completed_episodes,
+                            episode=total_episodes_completed,
                             epsilon=mario.exploration_rate,
                             step=mario.curr_step
                         )

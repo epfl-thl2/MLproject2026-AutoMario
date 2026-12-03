@@ -126,7 +126,7 @@ class Mario:
         if self.curr_step % self.save_every == 0:
             self.save()
 
-        if self.curr_step < self.burnin:
+        if self.curr_step < self.burnin or len(self.memory) < self.batch_size:
             return None, None
 
         if self.curr_step % self.learn_every != 0:
@@ -152,12 +152,12 @@ class Mario:
         torch.save(
             dict(
                 model=self.net.state_dict(),
-                exploration_rate=self.exploration_rate
+                exploration_rate=self.exploration_rate,
+                curr_step=self.curr_step
             ),
             save_path
         )
         print(f"MarioNet saved to {save_path} at step {self.curr_step}")
-
 
     def load(self, load_path):
         if not load_path.exists():
@@ -167,6 +167,15 @@ class Mario:
         exploration_rate = ckp.get('exploration_rate')
         state_dict = ckp.get('model')
 
-        print(f"Loading model at {load_path} with exploration rate {exploration_rate}")
+        # Restore step count if saved in checkpoint, otherwise infer from filename
+        if 'curr_step' in ckp:
+            self.curr_step = int(ckp['curr_step'])
+        else:
+            import re
+            m = re.search(r'mario_net_(\d+)\.chkpt', load_path.name)
+            if m:
+                self.curr_step = int(m.group(1)) * int(self.save_every)
+
+        print(f"Loading model at {load_path} with step={self.curr_step}, exploration_rate={exploration_rate}")
         self.net.load_state_dict(state_dict)
         self.exploration_rate = exploration_rate
