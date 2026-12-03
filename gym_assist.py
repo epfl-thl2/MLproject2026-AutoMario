@@ -31,12 +31,17 @@ import gym
 import numpy as np
 import pygame
 import torch
+import sys
 
 from environment import mario_env, process_frame, frame_stack, NormalizedEnv, CUSTOM_MOVEMENT
 from model import MarioNET
 
 
 gym.logger.set_level(40)
+
+if sys.platform.startswith("linux"):
+    os.environ["SDL_AUDIODRIVER"] = "pulseaudio"
+
 
 parser = argparse.ArgumentParser(description="MARIO_ASSIST")
 parser.add_argument("-ev", "--env", default="SuperMarioBros-v0")
