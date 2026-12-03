@@ -1,0 +1,855 @@
+{
+ "model": "trained_models/SuperMarioBros-v0.dat",
+ "action_set": "full",
+ "per_stage": {
+  "1-1": {
+   "clean_completion": 1.0,
+   "clean_mean_max_x": 3161.0,
+   "sidetracks_run": 12,
+   "sidetrack_completion": 0.5,
+   "completion_if_survived_sidetrack": 0.6,
+   "by_kind": {
+    "stall15": {
+     "completion": 0.0,
+     "n": 3,
+     "outcomes": {
+      "died_after_sidetrack": 1,
+      "died_in_sidetrack": 1,
+      "stuck": 1
+     }
+    },
+    "stall40": {
+     "completion": 0.667,
+     "n": 3,
+     "outcomes": {
+      "completed": 2,
+      "died_in_sidetrack": 1
+     }
+    },
+    "back10": {
+     "completion": 0.667,
+     "n": 3,
+     "outcomes": {
+      "completed": 2,
+      "stuck": 1
+     }
+    },
+    "hop8": {
+     "completion": 0.667,
+     "n": 3,
+     "outcomes": {
+      "completed": 2,
+      "stuck": 1
+     }
+    }
+   },
+   "outcomes_sidetrack": {
+    "died_after_sidetrack": 1,
+    "died_in_sidetrack": 2,
+    "stuck": 3,
+    "completed": 6
+   },
+   "cue_load": {
+    "action_histogram": {
+     "right+B": 0.3962,
+     "right+A+B": 0.2954,
+     "right+A": 0.2123,
+     "A": 0.0617,
+     "right": 0.0237,
+     "down": 0.0059,
+     "NOOP": 0.0047
+    },
+    "jump_cues_per_100px": 0.59,
+    "hold_steps_median": 5.0,
+    "hold_steps_p90": 10.0,
+    "tap_fraction(<=2 steps)": 0.313,
+    "gap_between_jumps_s_p10": 0.4666666666666667,
+    "gap_between_jumps_s_median": 0.9333333333333333,
+    "crowded_gaps(<0.6s)": 0.173,
+    "chorded_A+B_cues_per_100px": 0.26,
+    "sprint_toggles_per_100px": 2.79,
+    "stops_per_100px": 0.07,
+    "stop_len_steps_median": 1.0,
+    "left_step_fraction": 0.0,
+    "action_switches_per_100px": 4.08
+   }
+  },
+  "1-2": {
+   "clean_completion": 1.0,
+   "clean_mean_max_x": 3161.0,
+   "sidetracks_run": 12,
+   "sidetrack_completion": 0.167,
+   "completion_if_survived_sidetrack": 0.25,
+   "by_kind": {
+    "stall15": {
+     "completion": 0.333,
+     "n": 3,
+     "outcomes": {
+      "completed": 1,
+      "died_after_sidetrack": 1,
+      "died_in_sidetrack": 1
+     }
+    },
+    "stall40": {
+     "completion": 0.333,
+     "n": 3,
+     "outcomes": {
+      "completed": 1,
+      "died_after_sidetrack": 1,
+      "died_in_sidetrack": 1
+     }
+    },
+    "back10": {
+     "completion": 0.0,
+     "n": 3,
+     "outcomes": {
+      "stuck": 1,
+      "died_in_sidetrack": 1,
+      "died_after_sidetrack": 1
+     }
+    },
+    "hop8": {
+     "completion": 0.0,
+     "n": 3,
+     "outcomes": {
+      "died_after_sidetrack": 2,
+      "died_in_sidetrack": 1
+     }
+    }
+   },
+   "outcomes_sidetrack": {
+    "completed": 2,
+    "died_after_sidetrack": 5,
+    "died_in_sidetrack": 4,
+    "stuck": 1
+   },
+   "cue_load": {
+    "action_histogram": {
+     "right+B": 0.6635,
+     "right+A": 0.1931,
+     "right+A+B": 0.1197,
+     "right": 0.0142,
+     "A": 0.0059,
+     "down": 0.0036
+    },
+    "jump_cues_per_100px": 0.65,
+    "hold_steps_median": 2.0,
+    "hold_steps_p90": 7.0,
+    "tap_fraction(<=2 steps)": 0.573,
+    "gap_between_jumps_s_p10": 0.3333333333333333,
+    "gap_between_jumps_s_median": 0.8,
+    "crowded_gaps(<0.6s)": 0.293,
+    "chorded_A+B_cues_per_100px": 0.16,
+    "sprint_toggles_per_100px": 2.02,
+    "stops_per_100px": 0.03,
+    "stop_len_steps_median": 1.0,
+    "left_step_fraction": 0.0,
+    "action_switches_per_100px": 2.67
+   }
+  },
+  "1-3": {
+   "clean_completion": 1.0,
+   "clean_mean_max_x": 2425.0,
+   "sidetracks_run": 12,
+   "sidetrack_completion": 0.25,
+   "completion_if_survived_sidetrack": 0.429,
+   "by_kind": {
+    "stall15": {
+     "completion": 0.0,
+     "n": 3,
+     "outcomes": {
+      "died_in_sidetrack": 2,
+      "stuck": 1
+     }
+    },
+    "stall40": {
+     "completion": 0.0,
+     "n": 3,
+     "outcomes": {
+      "died_in_sidetrack": 2,
+      "died_after_sidetrack": 1
+     }
+    },
+    "back10": {
+     "completion": 0.333,
+     "n": 3,
+     "outcomes": {
+      "died_after_sidetrack": 1,
+      "completed": 1,
+      "died_in_sidetrack": 1
+     }
+    },
+    "hop8": {
+     "completion": 0.667,
+     "n": 3,
+     "outcomes": {
+      "died_after_sidetrack": 1,
+      "completed": 2
+     }
+    }
+   },
+   "outcomes_sidetrack": {
+    "died_in_sidetrack": 5,
+    "stuck": 1,
+    "died_after_sidetrack": 3,
+    "completed": 3
+   },
+   "cue_load": {
+    "action_histogram": {
+     "right+B": 0.4792,
+     "right+A": 0.2404,
+     "right+A+B": 0.2173,
+     "A": 0.0354,
+     "right": 0.0139,
+     "down": 0.0108,
+     "NOOP": 0.0031
+    },
+    "jump_cues_per_100px": 0.67,
+    "hold_steps_median": 3.0,
+    "hold_steps_p90": 7.0,
+    "tap_fraction(<=2 steps)": 0.333,
+    "gap_between_jumps_s_p10": 0.5333333333333333,
+    "gap_between_jumps_s_median": 0.7333333333333333,
+    "crowded_gaps(<0.6s)": 0.2,
+    "chorded_A+B_cues_per_100px": 0.35,
+    "sprint_toggles_per_100px": 2.86,
+    "stops_per_100px": 0.07,
+    "stop_len_steps_median": 1.0,
+    "left_step_fraction": 0.0,
+    "action_switches_per_100px": 3.98
+   }
+  }
+ },
+ "episodes": [
+  {
+   "job": {
+    "stage": "1-1",
+    "kind": "clean",
+    "trigger_x": null,
+    "seed": 0
+   },
+   "outcome": "completed",
+   "steps": 281,
+   "max_x": 3161,
+   "sidetrack_started": false,
+   "sidetrack_end_x": null,
+   "gain_after_sidetrack": null
+  },
+  {
+   "job": {
+    "stage": "1-1",
+    "kind": "clean",
+    "trigger_x": null,
+    "seed": 1
+   },
+   "outcome": "completed",
+   "steps": 280,
+   "max_x": 3161,
+   "sidetrack_started": false,
+   "sidetrack_end_x": null,
+   "gain_after_sidetrack": null
+  },
+  {
+   "job": {
+    "stage": "1-1",
+    "kind": "clean",
+    "trigger_x": null,
+    "seed": 2
+   },
+   "outcome": "completed",
+   "steps": 282,
+   "max_x": 3161,
+   "sidetrack_started": false,
+   "sidetrack_end_x": null,
+   "gain_after_sidetrack": null
+  },
+  {
+   "job": {
+    "stage": "1-1",
+    "kind": "stall15",
+    "trigger_x": 600,
+    "seed": 0
+   },
+   "outcome": "died_after_sidetrack",
+   "steps": 80,
+   "max_x": 687,
+   "sidetrack_started": true,
+   "sidetrack_end_x": 630,
+   "gain_after_sidetrack": 57
+  },
+  {
+   "job": {
+    "stage": "1-1",
+    "kind": "stall15",
+    "trigger_x": 1300,
+    "seed": 0
+   },
+   "outcome": "died_in_sidetrack",
+   "steps": 126,
+   "max_x": 1428,
+   "sidetrack_started": true,
+   "sidetrack_end_x": null,
+   "gain_after_sidetrack": null
+  },
+  {
+   "job": {
+    "stage": "1-1",
+    "kind": "stall15",
+    "trigger_x": 2000,
+    "seed": 0
+   },
+   "outcome": "stuck",
+   "steps": 450,
+   "max_x": 2162,
+   "sidetrack_started": true,
+   "sidetrack_end_x": 2110,
+   "gain_after_sidetrack": 52
+  },
+  {
+   "job": {
+    "stage": "1-1",
+    "kind": "stall40",
+    "trigger_x": 600,
+    "seed": 0
+   },
+   "outcome": "completed",
+   "steps": 336,
+   "max_x": 3161,
+   "sidetrack_started": true,
+   "sidetrack_end_x": 630,
+   "gain_after_sidetrack": 2531
+  },
+  {
+   "job": {
+    "stage": "1-1",
+    "kind": "stall40",
+    "trigger_x": 1300,
+    "seed": 0
+   },
+   "outcome": "died_in_sidetrack",
+   "steps": 126,
+   "max_x": 1428,
+   "sidetrack_started": true,
+   "sidetrack_end_x": null,
+   "gain_after_sidetrack": null
+  },
+  {
+   "job": {
+    "stage": "1-1",
+    "kind": "stall40",
+    "trigger_x": 2000,
+    "seed": 0
+   },
+   "outcome": "completed",
+   "steps": 338,
+   "max_x": 3161,
+   "sidetrack_started": true,
+   "sidetrack_end_x": 2110,
+   "gain_after_sidetrack": 1051
+  },
+  {
+   "job": {
+    "stage": "1-1",
+    "kind": "back10",
+    "trigger_x": 600,
+    "seed": 0
+   },
+   "outcome": "completed",
+   "steps": 329,
+   "max_x": 3161,
+   "sidetrack_started": true,
+   "sidetrack_end_x": 589,
+   "gain_after_sidetrack": 2572
+  },
+  {
+   "job": {
+    "stage": "1-1",
+    "kind": "back10",
+    "trigger_x": 1300,
+    "seed": 0
+   },
+   "outcome": "completed",
+   "steps": 309,
+   "max_x": 3161,
+   "sidetrack_started": true,
+   "sidetrack_end_x": 1331,
+   "gain_after_sidetrack": 1830
+  },
+  {
+   "job": {
+    "stage": "1-1",
+    "kind": "back10",
+    "trigger_x": 2000,
+    "seed": 0
+   },
+   "outcome": "stuck",
+   "steps": 484,
+   "max_x": 2354,
+   "sidetrack_started": true,
+   "sidetrack_end_x": 2035,
+   "gain_after_sidetrack": 319
+  },
+  {
+   "job": {
+    "stage": "1-1",
+    "kind": "hop8",
+    "trigger_x": 600,
+    "seed": 0
+   },
+   "outcome": "completed",
+   "steps": 286,
+   "max_x": 3161,
+   "sidetrack_started": true,
+   "sidetrack_end_x": 638,
+   "gain_after_sidetrack": 2523
+  },
+  {
+   "job": {
+    "stage": "1-1",
+    "kind": "hop8",
+    "trigger_x": 1300,
+    "seed": 0
+   },
+   "outcome": "completed",
+   "steps": 281,
+   "max_x": 3161,
+   "sidetrack_started": true,
+   "sidetrack_end_x": 1397,
+   "gain_after_sidetrack": 1764
+  },
+  {
+   "job": {
+    "stage": "1-1",
+    "kind": "hop8",
+    "trigger_x": 2000,
+    "seed": 0
+   },
+   "outcome": "stuck",
+   "steps": 438,
+   "max_x": 2130,
+   "sidetrack_started": true,
+   "sidetrack_end_x": 2096,
+   "gain_after_sidetrack": 34
+  },
+  {
+   "job": {
+    "stage": "1-2",
+    "kind": "clean",
+    "trigger_x": null,
+    "seed": 0
+   },
+   "outcome": "completed",
+   "steps": 280,
+   "max_x": 3161,
+   "sidetrack_started": false,
+   "sidetrack_end_x": null,
+   "gain_after_sidetrack": null
+  },
+  {
+   "job": {
+    "stage": "1-2",
+    "kind": "clean",
+    "trigger_x": null,
+    "seed": 1
+   },
+   "outcome": "completed",
+   "steps": 284,
+   "max_x": 3161,
+   "sidetrack_started": false,
+   "sidetrack_end_x": null,
+   "gain_after_sidetrack": null
+  },
+  {
+   "job": {
+    "stage": "1-2",
+    "kind": "clean",
+    "trigger_x": null,
+    "seed": 2
+   },
+   "outcome": "completed",
+   "steps": 280,
+   "max_x": 3161,
+   "sidetrack_started": false,
+   "sidetrack_end_x": null,
+   "gain_after_sidetrack": null
+  },
+  {
+   "job": {
+    "stage": "1-2",
+    "kind": "stall15",
+    "trigger_x": 500,
+    "seed": 0
+   },
+   "outcome": "completed",
+   "steps": 292,
+   "max_x": 3161,
+   "sidetrack_started": true,
+   "sidetrack_end_x": 592,
+   "gain_after_sidetrack": 2569
+  },
+  {
+   "job": {
+    "stage": "1-2",
+    "kind": "stall15",
+    "trigger_x": 1200,
+    "seed": 0
+   },
+   "outcome": "died_after_sidetrack",
+   "steps": 136,
+   "max_x": 1335,
+   "sidetrack_started": true,
+   "sidetrack_end_x": 1258,
+   "gain_after_sidetrack": 77
+  },
+  {
+   "job": {
+    "stage": "1-2",
+    "kind": "stall15",
+    "trigger_x": 2000,
+    "seed": 0
+   },
+   "outcome": "died_in_sidetrack",
+   "steps": 212,
+   "max_x": 2114,
+   "sidetrack_started": true,
+   "sidetrack_end_x": 2101,
+   "gain_after_sidetrack": 13
+  },
+  {
+   "job": {
+    "stage": "1-2",
+    "kind": "stall40",
+    "trigger_x": 500,
+    "seed": 0
+   },
+   "outcome": "completed",
+   "steps": 321,
+   "max_x": 3161,
+   "sidetrack_started": true,
+   "sidetrack_end_x": 592,
+   "gain_after_sidetrack": 2569
+  },
+  {
+   "job": {
+    "stage": "1-2",
+    "kind": "stall40",
+    "trigger_x": 1200,
+    "seed": 0
+   },
+   "outcome": "died_after_sidetrack",
+   "steps": 161,
+   "max_x": 1335,
+   "sidetrack_started": true,
+   "sidetrack_end_x": 1258,
+   "gain_after_sidetrack": 77
+  },
+  {
+   "job": {
+    "stage": "1-2",
+    "kind": "stall40",
+    "trigger_x": 2000,
+    "seed": 0
+   },
+   "outcome": "died_in_sidetrack",
+   "steps": 215,
+   "max_x": 2101,
+   "sidetrack_started": true,
+   "sidetrack_end_x": null,
+   "gain_after_sidetrack": null
+  },
+  {
+   "job": {
+    "stage": "1-2",
+    "kind": "back10",
+    "trigger_x": 500,
+    "seed": 0
+   },
+   "outcome": "stuck",
+   "steps": 296,
+   "max_x": 524,
+   "sidetrack_started": true,
+   "sidetrack_end_x": 510,
+   "gain_after_sidetrack": 14
+  },
+  {
+   "job": {
+    "stage": "1-2",
+    "kind": "back10",
+    "trigger_x": 1200,
+    "seed": 0
+   },
+   "outcome": "died_in_sidetrack",
+   "steps": 121,
+   "max_x": 1234,
+   "sidetrack_started": true,
+   "sidetrack_end_x": 1208,
+   "gain_after_sidetrack": 26
+  },
+  {
+   "job": {
+    "stage": "1-2",
+    "kind": "back10",
+    "trigger_x": 2000,
+    "seed": 0
+   },
+   "outcome": "died_after_sidetrack",
+   "steps": 245,
+   "max_x": 2323,
+   "sidetrack_started": true,
+   "sidetrack_end_x": 2025,
+   "gain_after_sidetrack": 298
+  },
+  {
+   "job": {
+    "stage": "1-2",
+    "kind": "hop8",
+    "trigger_x": 500,
+    "seed": 0
+   },
+   "outcome": "died_after_sidetrack",
+   "steps": 81,
+   "max_x": 897,
+   "sidetrack_started": true,
+   "sidetrack_end_x": 597,
+   "gain_after_sidetrack": 300
+  },
+  {
+   "job": {
+    "stage": "1-2",
+    "kind": "hop8",
+    "trigger_x": 1200,
+    "seed": 0
+   },
+   "outcome": "died_in_sidetrack",
+   "steps": 121,
+   "max_x": 1332,
+   "sidetrack_started": true,
+   "sidetrack_end_x": 1298,
+   "gain_after_sidetrack": 34
+  },
+  {
+   "job": {
+    "stage": "1-2",
+    "kind": "hop8",
+    "trigger_x": 2000,
+    "seed": 0
+   },
+   "outcome": "died_after_sidetrack",
+   "steps": 211,
+   "max_x": 2114,
+   "sidetrack_started": true,
+   "sidetrack_end_x": 2086,
+   "gain_after_sidetrack": 28
+  },
+  {
+   "job": {
+    "stage": "1-3",
+    "kind": "clean",
+    "trigger_x": null,
+    "seed": 0
+   },
+   "outcome": "completed",
+   "steps": 215,
+   "max_x": 2425,
+   "sidetrack_started": false,
+   "sidetrack_end_x": null,
+   "gain_after_sidetrack": null
+  },
+  {
+   "job": {
+    "stage": "1-3",
+    "kind": "clean",
+    "trigger_x": null,
+    "seed": 1
+   },
+   "outcome": "completed",
+   "steps": 217,
+   "max_x": 2425,
+   "sidetrack_started": false,
+   "sidetrack_end_x": null,
+   "gain_after_sidetrack": null
+  },
+  {
+   "job": {
+    "stage": "1-3",
+    "kind": "clean",
+    "trigger_x": null,
+    "seed": 2
+   },
+   "outcome": "completed",
+   "steps": 217,
+   "max_x": 2425,
+   "sidetrack_started": false,
+   "sidetrack_end_x": null,
+   "gain_after_sidetrack": null
+  },
+  {
+   "job": {
+    "stage": "1-3",
+    "kind": "stall15",
+    "trigger_x": 500,
+    "seed": 0
+   },
+   "outcome": "died_in_sidetrack",
+   "steps": 66,
+   "max_x": 643,
+   "sidetrack_started": true,
+   "sidetrack_end_x": 601,
+   "gain_after_sidetrack": 42
+  },
+  {
+   "job": {
+    "stage": "1-3",
+    "kind": "stall15",
+    "trigger_x": 1200,
+    "seed": 0
+   },
+   "outcome": "died_in_sidetrack",
+   "steps": 126,
+   "max_x": 1365,
+   "sidetrack_started": true,
+   "sidetrack_end_x": 1339,
+   "gain_after_sidetrack": 26
+  },
+  {
+   "job": {
+    "stage": "1-3",
+    "kind": "stall15",
+    "trigger_x": 2000,
+    "seed": 0
+   },
+   "outcome": "stuck",
+   "steps": 460,
+   "max_x": 2226,
+   "sidetrack_started": true,
+   "sidetrack_end_x": 2174,
+   "gain_after_sidetrack": 52
+  },
+  {
+   "job": {
+    "stage": "1-3",
+    "kind": "stall40",
+    "trigger_x": 500,
+    "seed": 0
+   },
+   "outcome": "died_in_sidetrack",
+   "steps": 81,
+   "max_x": 601,
+   "sidetrack_started": true,
+   "sidetrack_end_x": null,
+   "gain_after_sidetrack": null
+  },
+  {
+   "job": {
+    "stage": "1-3",
+    "kind": "stall40",
+    "trigger_x": 1200,
+    "seed": 0
+   },
+   "outcome": "died_in_sidetrack",
+   "steps": 126,
+   "max_x": 1372,
+   "sidetrack_started": true,
+   "sidetrack_end_x": null,
+   "gain_after_sidetrack": null
+  },
+  {
+   "job": {
+    "stage": "1-3",
+    "kind": "stall40",
+    "trigger_x": 2000,
+    "seed": 0
+   },
+   "outcome": "died_after_sidetrack",
+   "steps": 283,
+   "max_x": 2194,
+   "sidetrack_started": true,
+   "sidetrack_end_x": 2183,
+   "gain_after_sidetrack": 11
+  },
+  {
+   "job": {
+    "stage": "1-3",
+    "kind": "back10",
+    "trigger_x": 500,
+    "seed": 0
+   },
+   "outcome": "died_after_sidetrack",
+   "steps": 82,
+   "max_x": 694,
+   "sidetrack_started": true,
+   "sidetrack_end_x": 542,
+   "gain_after_sidetrack": 152
+  },
+  {
+   "job": {
+    "stage": "1-3",
+    "kind": "back10",
+    "trigger_x": 1200,
+    "seed": 0
+   },
+   "outcome": "completed",
+   "steps": 226,
+   "max_x": 2425,
+   "sidetrack_started": true,
+   "sidetrack_end_x": 1236,
+   "gain_after_sidetrack": 1189
+  },
+  {
+   "job": {
+    "stage": "1-3",
+    "kind": "back10",
+    "trigger_x": 2000,
+    "seed": 0
+   },
+   "outcome": "died_in_sidetrack",
+   "steps": 193,
+   "max_x": 2055,
+   "sidetrack_started": true,
+   "sidetrack_end_x": 2052,
+   "gain_after_sidetrack": 3
+  },
+  {
+   "job": {
+    "stage": "1-3",
+    "kind": "hop8",
+    "trigger_x": 500,
+    "seed": 0
+   },
+   "outcome": "died_after_sidetrack",
+   "steps": 64,
+   "max_x": 740,
+   "sidetrack_started": true,
+   "sidetrack_end_x": 597,
+   "gain_after_sidetrack": 143
+  },
+  {
+   "job": {
+    "stage": "1-3",
+    "kind": "hop8",
+    "trigger_x": 1200,
+    "seed": 0
+   },
+   "outcome": "completed",
+   "steps": 218,
+   "max_x": 2425,
+   "sidetrack_started": true,
+   "sidetrack_end_x": 1285,
+   "gain_after_sidetrack": 1140
+  },
+  {
+   "job": {
+    "stage": "1-3",
+    "kind": "hop8",
+    "trigger_x": 2000,
+    "seed": 0
+   },
+   "outcome": "completed",
+   "steps": 215,
+   "max_x": 2425,
+   "sidetrack_started": true,
+   "sidetrack_end_x": 2106,
+   "gain_after_sidetrack": 319
+  }
+ ]
+}

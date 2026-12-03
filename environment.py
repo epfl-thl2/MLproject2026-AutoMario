@@ -67,6 +67,16 @@ CUSTOM_MOVEMENT = [
 ]
 
 
+# Action set for the audio assistant: STOP / RUN / JUMP. B (sprint) is never pressed.
+ASSIST_MOVEMENT = [
+    ["NOOP"],
+    ["right"],
+    ["right", "A"],
+]
+
+ACTION_SETS = {"full": CUSTOM_MOVEMENT, "assist": ASSIST_MOVEMENT}
+
+
 word_stage_time = {
     1: {1: 400, 2: 400, 3: 300, 4: 300},
     2: {1: 400, 2: 400, 3: 300, 4: 300},
@@ -89,7 +99,7 @@ def mario_env(env_id, args):
     env = MarioRescale(env)
     env = frame_stack(env)
     env = NormalizedEnv(env)
-    env = JoypadSpace(env, CUSTOM_MOVEMENT)
+    env = JoypadSpace(env, ACTION_SETS[getattr(args, "action_set", "full")])
     return env
 
 

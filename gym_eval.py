@@ -116,6 +116,13 @@ parser.add_argument(
     help="load saved running mean stats for observations, running mean is no longer updated",
 )
 parser.add_argument(
+    "-as",
+    "--action-set",
+    default="full",
+    choices=["full", "assist"],
+    help="full: original 10 actions. assist: {noop, right, right+A}, B is never pressed",
+)
+parser.add_argument(
     "-rv",
     "--record-video",
     action="store_true",

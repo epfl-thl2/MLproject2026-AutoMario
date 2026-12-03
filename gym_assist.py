@@ -1,23 +1,32 @@
 """
-Human plays Mario; the trained agent gives AUDIO CUES for jumps, driven by RAM
-position and height instead of by time.
+Human plays Mario; the trained agent gives AUDIO CUES, driven by RAM position and
+height instead of by time. The agent has three actions (--action-set assist):
+STOP (noop), RUN (right), JUMP (right+A). The human is always free to play however
+they like: every key combination works, the cues are only suggestions.
 
 Controls (click the game window first):
     Arrow keys = move / duck     Z or SPACE = A (jump)     X = B (run / fireball)     ESC = quit
+    (the agent never uses B, so its suggestions assume you are not sprinting)
 
-Sounds (all synthesized, so no extract_sound.py needed). ONE rule for jumping:
-    a tone plays while you should hold jump. Press when it starts, let go when it stops.
-    short blip = quick tap, long tone = hold.
+Sounds (all synthesized, so no extract_sound.py needed):
+    HIGH tone  = JUMP. Press jump when it starts, let go when it stops.
+                 short blip = quick tap, long tone = hold.
+    LOW  tone  = STOP. Let go of right and wait while it plays; carry on when it stops.
     falling sweep = Mario died.
+    Silence    = RUN: keep holding right.
 
 How it works:
-    1. When no jump is pending, the agent plays up to --horizon steps on its own
-       (emulator saved, then restored) and we record WHERE (world x) it starts its
-       next ground jump, and HOW FAR it rises before releasing A.
+    1. When no cue is pending, the agent plays up to --horizon steps on its own
+       (emulator saved, then restored) and we record WHERE (world x) it next starts a
+       ground jump (and HOW FAR it rises before releasing A) or a stop that lasts at
+       least --min-stop-steps.
     2. That target x is kept fixed. Each step we estimate the human's speed from
        their real movement and play the cue when they are --reaction seconds away.
     3. After a HOLD cue, the tone keeps playing until the human has risen as far as the
        agent did (or hits the jump apex, since holding does nothing after it), then stops.
+    4. After a STOP cue, the tone keeps playing while the agent, looking at the human's
+       real current state, still wants to stop (so it adapts to e.g. a goomba that has
+       not passed yet), then ends.
 """
 from __future__ import division
 import os
@@ -32,7 +41,7 @@ import numpy as np
 import pygame
 import torch
 
-from environment import mario_env, process_frame, frame_stack, NormalizedEnv, CUSTOM_MOVEMENT
+from environment import process_frame, frame_stack, NormalizedEnv, ACTION_SETS, mario_env
 from model import MarioNET
 
 
@@ -41,6 +50,8 @@ gym.logger.set_level(40)
 parser = argparse.ArgumentParser(description="MARIO_ASSIST")
 parser.add_argument("-ev", "--env", default="SuperMarioBros-v0")
 parser.add_argument("-lmr", "--load-model-dir", default="trained_models/")
+parser.add_argument("-as", "--action-set", default="assist", choices=sorted(ACTION_SETS),
+                    help="must match how the checkpoint was trained (assist = noop/right/right+A)")
 parser.add_argument("-mel", "--max-episode-length", type=int, default=100000)
 parser.add_argument("-sr", "--skip-rate", type=int, default=4)
 parser.add_argument("-hs", "--hidden-size", type=int, default=512)
@@ -60,6 +71,13 @@ parser.add_argument("--tap-steps", type=int, default=2,
                     help="agent holds of <= this many steps are cued as a TAP (no release tick)")
 parser.add_argument("--max-hold", type=int, default=10,
                     help="longest jump hold (steps) followed in the rollout")
+parser.add_argument("--min-stop-steps", type=int, default=3,
+                    help="the agent must want to stop for at least this many steps (1 step = 67 ms) "
+                         "before a STOP cue is given; filters one-step flickers")
+parser.add_argument("--max-stop", type=int, default=45,
+                    help="failsafe: end a STOP tone after this many steps even if the agent still stops")
+parser.add_argument("--resume-steps", type=int, default=2,
+                    help="the STOP tone ends once the agent has wanted to move for this many steps in a row")
 
 # --- robustness
 parser.add_argument("--min-ground-steps", type=int, default=2,
@@ -152,13 +170,16 @@ def make_tone(seconds, hz, hz_end=None, vol=0.10, fade_ms=4):
 
 
 JUMP_HZ = 700
+STOP_HZ = 250
 snd_tap = make_tone(0.08, JUMP_HZ)                      # quick blip = tap
 snd_hold = make_tone(0.1, JUMP_HZ, fade_ms=0)           # 70 whole cycles: loops seamlessly
+snd_stop = make_tone(0.1, STOP_HZ, fade_ms=0)           # 25 whole cycles: low tone, loops seamlessly
 snd_death = make_tone(0.70, 500, 120)                   # descending sweep
 ch_cue, ch_death = pygame.mixer.Channel(0), pygame.mixer.Channel(1)
 
 # ------------------------------------------------------------ human -> action id
-action_for = {frozenset(set(b) - {"NOOP"}): i for i, b in enumerate(CUSTOM_MOVEMENT)}
+ACTIONS = ACTION_SETS[args.action_set]
+action_for = {frozenset(set(b) - {"NOOP"}): i for i, b in enumerate(ACTIONS)}
 
 
 def human_action():
@@ -197,8 +218,12 @@ def y_speed():   return s8(int(base.ram[0x9F]))                          # negat
 def on_ground(): return int(base.ram[0x1D]) == 0                         # 0 = standing on ground
 
 
-def has_a(a):
-    return "A" in CUSTOM_MOVEMENT[a]
+def is_jump(a):
+    return "A" in ACTIONS[a]
+
+
+def is_stop(a):
+    return ACTIONS[a] == ["NOOP"]
 
 
 def note(msg):
@@ -218,27 +243,38 @@ def normalize(x):
 
 
 def rollout(a0, hx, cx):
-    """Let the agent play on its own and find where it NEXT starts a jump from the ground.
+    """Let the agent play on its own and find what it does NEXT from the ground: a jump or a stop.
 
-    Returns {"x": world x of takeoff, "rise": px it climbs before releasing A,
-             "hold": steps A is held} or None if no jump within --horizon steps.
-    The emulator is rewound afterwards."""
+    Returns one of
+        {"kind": "jump", "x": takeoff world x, "rise": px it climbs before releasing A, "hold": steps A is held}
+        {"kind": "stop", "x": world x where it stops}      (it wanted to stop >= --min-stop-steps steps)
+    or None if neither happens within --horizon steps. The emulator is rewound afterwards."""
     base._backup()
     saved = {k: v for k, v in vars(base).items() if isinstance(v, (bool, int, float))}
     frames = deque(list(stack.frames), maxlen=4)
-    action, prev_a, onset, n = a0, False, None, 0
+    action, prev_jump, onset, cand, n = a0, False, None, None, 0
     try:
-        while n <= args.horizon + args.max_hold:
-            a = has_a(action)
+        while n <= args.horizon + max(args.max_hold, args.min_stop_steps):
+            jump, stop = is_jump(action), is_stop(action)
             if onset is None:
-                if n > args.horizon:
+                # a stop candidate may run past the horizon, only to be confirmed
+                if n > args.horizon and cand is None:
                     break
-                if a and not prev_a and on_ground():
-                    onset = {"x": world_x(), "y": y_pos(), "n": n}
+                if jump and not prev_jump and on_ground():
+                    onset = {"kind": "jump", "x": world_x(), "y": y_pos(), "n": n}
+                    cand = None
+                elif stop and on_ground():
+                    if cand is None:
+                        cand = {"kind": "stop", "x": world_x(), "n": n}
+                    elif n - cand["n"] >= args.min_stop_steps:
+                        onset = cand          # confirmed: nothing to follow, the cue ends on the live policy
+                        break
+                else:
+                    cand = None               # the stop was too short to be worth a cue
             # following the jump: stop at release, at the apex, or at the hold cap
-            elif (not a) or y_speed() >= 0 or n - onset["n"] >= args.max_hold:
+            elif (not jump) or y_speed() >= 0 or n - onset["n"] >= args.max_hold:
                 break
-            prev_a = a
+            prev_jump = jump
 
             byte = joy._action_map[action]
             done = False
@@ -253,7 +289,7 @@ def rollout(a0, hx, cx):
             obs = normalize(np.stack(frames, axis=0).reshape(1, 4, 80, 80))
             action, hx, cx = policy(obs, hx, cx)
 
-        if onset is not None:
+        if onset is not None and onset["kind"] == "jump":
             onset["rise"] = onset["y"] - y_pos()   # height gained when A was released
             onset["hold"] = n - onset["n"]
     finally:
@@ -264,7 +300,8 @@ def rollout(a0, hx, cx):
 
 # ---------------------------------------------------------------- cue state
 class Cue:
-    """idle -> cued (beep played, waiting for takeoff) -> airborne (waiting for release height) -> idle"""
+    """idle -> cued (beep played, waiting for takeoff) -> airborne (waiting for release height) -> idle
+    idle -> stopping (low tone playing while the agent still wants to stop) -> idle"""
 
     def __init__(self):
         self.reset()
@@ -283,6 +320,8 @@ class Cue:
         self.ground_steps = 0
         self.plan_wait = 0
         self.dying = False
+        self.stop_steps = 0         # how long the STOP tone has been playing
+        self.move_steps = 0         # consecutive steps the agent has wanted to move during a STOP tone
 
 
 V_MIN = 0.3   # px/frame: slower than this counts as "not approaching" (no cue, no division blowup)
@@ -334,6 +373,14 @@ try:
                 st.click_done = True
                 note(f"release  rose={st.takeoff_y - y}px (agent rose {st.rise}px)")
 
+        elif st.phase == "stopping":
+            st.stop_steps += 1
+            st.move_steps = 0 if is_stop(a0) else st.move_steps + 1
+            if st.move_steps >= args.resume_steps or st.stop_steps > args.max_stop or not g:
+                st.phase = "idle"
+                ch_cue.fadeout(15)                # tone stops = carry on
+                note(f"resume after {st.stop_steps} steps")
+
         # ---- 2) drop a stale target
         if st.target:
             st.target["ttl"] -= 1
@@ -348,8 +395,11 @@ try:
                 st.target = rollout(a0, hx_next, cx_next)
                 if st.target:
                     st.target["ttl"] = args.target_ttl
-                    note(f"target x={st.target['x']} (now {x}) hold={st.target['hold']} "
-                         f"rise={st.target['rise']}px")
+                    if st.target["kind"] == "jump":
+                        note(f"target JUMP x={st.target['x']} (now {x}) hold={st.target['hold']} "
+                             f"rise={st.target['rise']}px")
+                    else:
+                        note(f"target STOP x={st.target['x']} (now {x})")
 
         # ---- 4) fire the cue when the human is --reaction seconds from the jump point
         if (st.target and st.phase == "idle" and g and not st.dying
@@ -363,15 +413,20 @@ try:
                 eta = math.inf
             if eta <= args.reaction:
                 t = st.target
-                st.tap = t["hold"] <= args.tap_steps
-                if st.tap:
-                    ch_cue.play(snd_tap)
-                else:
-                    ch_cue.play(snd_hold, loops=-1)   # keeps sounding until release height
-                st.phase, st.cued_steps = "cued", 0
-                st.rise, st.fired_x = t["rise"], t["x"]
                 st.target = None
-                note(f"CUE {'TAP' if st.tap else 'HOLD'} at x={x} (target {st.fired_x}, eta={eta:.2f}s)")
+                if t["kind"] == "stop":
+                    ch_cue.play(snd_stop, loops=-1)   # keeps sounding while the agent still wants to stop
+                    st.phase, st.stop_steps, st.move_steps = "stopping", 0, 0
+                    note(f"CUE STOP at x={x} (target {t['x']}, eta={eta:.2f}s)")
+                else:
+                    st.tap = t["hold"] <= args.tap_steps
+                    if st.tap:
+                        ch_cue.play(snd_tap)
+                    else:
+                        ch_cue.play(snd_hold, loops=-1)   # keeps sounding until release height
+                    st.phase, st.cued_steps = "cued", 0
+                    st.rise, st.fired_x = t["rise"], t["x"]
+                    note(f"CUE {'TAP' if st.tap else 'HOLD'} at x={x} (target {st.fired_x}, eta={eta:.2f}s)")
         hx, cx = hx_next, cx_next
 
         # ---- the human's move

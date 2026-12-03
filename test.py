@@ -27,7 +27,7 @@ def test(args, shared_model):
         torch.cuda.manual_seed(args.seed)
     env_id = args.env
     if args.train_stages:
-        env_stage = random.choice(STAGE_LIST)
+        env_stage = random.choice(args.stages or STAGE_LIST)
         env_id = f"SuperMarioBros-{env_stage}-v0"
     env = mario_env(env_id, args)
     reward_sum = 0
@@ -103,7 +103,7 @@ def test(args, shared_model):
                 reward_sum = 0
                 player.eps_len = 0
                 if args.train_stages:
-                    env_stage = random.choice(STAGE_LIST)
+                    env_stage = random.choice(args.stages or STAGE_LIST)
                     env_id = f"SuperMarioBros-{env_stage}-v0"
                 player.env = mario_env(env_id, args)
                 if args.load_rms_stats:

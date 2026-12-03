@@ -55,6 +55,27 @@ python main.py --env SuperMarioBros-v0 --workers 36 --gpu-ids 0 1 2 --amsgrad -l
 Hit Ctrl C to end training session properly
 
 
+## Assist action set (audio assistant)
+
+The audio assistant needs an agent whose decisions a human can follow by ear, so there is a reduced
+action set: `{stop, run, jump}` = `{noop, right, right+A}`. B (sprint) is never pressed, by the agent or
+the player. Select it with `--action-set assist` (default is the original 10 actions, `--action-set full`).
+The network needs no code change: the actor head is sized from the environment's action space.
+
+```
+# train the assist set from scratch
+python main.py --env SuperMarioBros-v0 --action-set assist --workers 8 --train_stages -lrs --amsgrad \
+    -smd trained_models/assist/
+
+# or (optional) warm start from the old checkpoint: the head is shrunk, but the old policy sprinted
+python convert_head.py --src trained_models/SuperMarioBros-v0.dat --dst trained_models/assist_init/SuperMarioBros-v0.dat
+python main.py ... --action-set assist --load -lmd trained_models/assist_init/ -smd trained_models/assist/
+
+# benchmark: clean completion, recovery after scripted sidetracks, and cue load
+python eval_robustness.py --action-set assist --model trained_models/assist/SuperMarioBros-v0.dat -lrs
+```
+Write checkpoints to a different folder than the one you load from: the test process overwrites the model it saves.
+
 ## Evaluation
 To see the one trained model I uploaded with repo playing each of the 32 stages in game
 ```
