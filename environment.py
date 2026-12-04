@@ -91,18 +91,11 @@ def mario_env(env_id, args, noise=True):
     env = NormalizedEnv(env)
     env = JoypadSpace(env, CUSTOM_MOVEMENT)
     if noise:  # new
-        follow_prob = getattr(args, "follow_prob", 0.7)
-        burst_prob = getattr(args, "burst_prob", 0.02)
         delay_min = getattr(args, "delay_min", 3)
         delay_max = getattr(args, "delay_max", 10)
-        burst_min = getattr(args, "burst_min", 3)
-        burst_max = getattr(args, "burst_max", 15)
         env = HumanNoise(
             env,
-            follow_prob=follow_prob,
             delay_range=(delay_min, delay_max),
-            burst_prob=burst_prob,
-            burst_range=(burst_min, burst_max),
         )
     return env
 
@@ -426,35 +419,20 @@ class NormalizedEnv(ObservationWrapper):
 
 
 class HumanNoise(gym.Wrapper):
-    def __init__(self, env, follow_prob=0.7, delay_range=(4, 10), burst_prob=0.02, burst_range=(3, 15)):
+    """Simulates human reaction latency by delaying executed actions."""
+
+    def __init__(self, env, delay_range=(3, 5)):
         super().__init__(env)
-        self.follow_prob, self.delay_range, self.burst_prob, self.burst_range = follow_prob, delay_range, burst_prob, burst_range
+        self.delay_range = delay_range
         self.queue = deque()
         self.delay = delay_range[0]
-        self.burst_left = 0
-        self.burst_action = 0
-        self.last = 0
-    
+
     def reset(self, **kw):
         self.queue = deque()
         self.delay = random.randint(*self.delay_range)
-        self.burst_left, self.burst_action = 0, 0
-        self.last = 0
         return self.env.reset(**kw)
 
     def step(self, advised):
-        # human starts a "ignore advice" burst occasionally
-        if self.burst_left == 0 and random.random() < self.burst_prob:
-            self.burst_left = random.randint(*self.burst_range)
-            self.burst_action = self.env.action_space.sample()
-            self.queue.clear()
-        if self.burst_left > 0:
-            self.burst_left -= 1
-            executed = self.burst_action
-        else:
-            # delayed, probabilistic compliance
-            self.queue.append(advised)
-            delayed = self.queue.popleft() if len(self.queue) > self.delay else self.last
-            executed = delayed if random.random() < self.follow_prob else self.last
-        self.last = executed
+        self.queue.append(advised)
+        executed = self.queue.popleft() if len(self.queue) > self.delay else 0
         return self.env.step(executed)
