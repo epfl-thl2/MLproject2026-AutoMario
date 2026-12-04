@@ -90,8 +90,20 @@ def mario_env(env_id, args, noise=True):
     env = frame_stack(env)
     env = NormalizedEnv(env)
     env = JoypadSpace(env, CUSTOM_MOVEMENT)
-    if noise:                                   # new
-        env = HumanNoise(env, follow_prob=0.7, delay_range=(3, 10))
+    if noise:  # new
+        follow_prob = getattr(args, "follow_prob", 0.7)
+        burst_prob = getattr(args, "burst_prob", 0.02)
+        delay_min = getattr(args, "delay_min", 3)
+        delay_max = getattr(args, "delay_max", 10)
+        burst_min = getattr(args, "burst_min", 3)
+        burst_max = getattr(args, "burst_max", 15)
+        env = HumanNoise(
+            env,
+            follow_prob=follow_prob,
+            delay_range=(delay_min, delay_max),
+            burst_prob=burst_prob,
+            burst_range=(burst_min, burst_max),
+        )
     return env
 
 

@@ -149,6 +149,99 @@ parser.add_argument(
     action="store_true",
     help="train on stages with a agent training on individual stage. Will need to set workers parameter to 32 or greater to train on all stages",
 )
+parser.add_argument(
+    "--stages",
+    type=lambda s: [x.strip() for x in s.split(",") if x.strip()],
+    default=None,
+    help="comma-separated list of stages to train on, e.g. 1-1,1-2",
+)
+parser.add_argument(
+    "--follow-prob",
+    type=float,
+    default=0.7,
+    help="probability of following delayed action in HumanNoise (default: 0.7)",
+)
+parser.add_argument(
+    "--burst-prob",
+    type=float,
+    default=0.02,
+    help="probability of starting an ignore-advice burst in HumanNoise (default: 0.02)",
+)
+parser.add_argument(
+    "--delay-min",
+    type=int,
+    default=3,
+    help="minimum action delay steps in HumanNoise (default: 3)",
+)
+parser.add_argument(
+    "--delay-max",
+    type=int,
+    default=10,
+    help="maximum action delay steps in HumanNoise (default: 10)",
+)
+parser.add_argument(
+    "--burst-min",
+    type=int,
+    default=3,
+    help="minimum burst length in HumanNoise (default: 3)",
+)
+parser.add_argument(
+    "--burst-max",
+    type=int,
+    default=15,
+    help="maximum burst length in HumanNoise (default: 15)",
+)
+parser.add_argument(
+    "--load-model-path",
+    default=None,
+    help="explicit path to initial .dat weights when not resuming",
+)
+parser.add_argument(
+    "--checkpoint-dir",
+    default=None,
+    help="folder to save training checkpoints (latest.pt, best.pt, ckpt_eval_*.pt)",
+)
+parser.add_argument(
+    "--checkpoint-interval",
+    type=int,
+    default=10,
+    help="save numbered checkpoint every N evaluations (default: 10)",
+)
+parser.add_argument(
+    "--resume",
+    action="store_true",
+    help="resume training from <checkpoint-dir>/latest.pt if it exists",
+)
+parser.add_argument(
+    "--early-stop-patience",
+    type=int,
+    default=60,
+    help="stop if rolling mean reward does not improve for N evals (0 disables, default: 60)",
+)
+parser.add_argument(
+    "--early-stop-min-delta",
+    type=float,
+    default=25.0,
+    help="minimum rolling mean reward improvement to reset patience (default: 25.0)",
+)
+parser.add_argument(
+    "--early-stop-window",
+    type=int,
+    default=20,
+    help="number of eval episodes for rolling mean reward (default: 20)",
+)
+parser.add_argument(
+    "--max-train-hours",
+    type=float,
+    default=0.0,
+    help="maximum training duration in hours (0 disables, default: 0.0)",
+)
+parser.add_argument(
+    "--eval-interval",
+    type=int,
+    default=60,
+    help="seconds to wait between test evaluations (default: 60)",
+)
 
 
 # Based on
@@ -159,13 +252,43 @@ parser.add_argument(
 
 if __name__ == "__main__":
     args = parser.parse_args()
+    os.makedirs(args.save_model_dir, exist_ok=True)
+    os.makedirs(args.log_dir, exist_ok=True)
+    if args.checkpoint_dir:
+        os.makedirs(args.checkpoint_dir, exist_ok=True)
+
     torch.manual_seed(args.seed)
     if args.gpu_ids != [-1]:
         torch.cuda.manual_seed(args.seed)
         mp.set_start_method("spawn")
     env = mario_env(args.env, args)
     shared_model = MarioNET(env.observation_space.shape[0], env.action_space, args)
-    if args.load:
+
+    ckpt = None
+    resume_state = None
+    latest_ckpt_path = (
+        os.path.join(args.checkpoint_dir, "latest.pt")
+        if args.resume and args.checkpoint_dir
+        else None
+    )
+    if latest_ckpt_path and os.path.isfile(latest_ckpt_path):
+        ckpt = torch.load(latest_ckpt_path, map_location="cpu")
+        shared_model.load_state_dict(ckpt["model_state_dict"])
+        resume_state = {
+            "num_tests": int(ckpt.get("num_tests", 0)),
+            "reward_total_sum": float(ckpt.get("reward_total_sum", 0.0)),
+            "best_rolling_mean": float(ckpt.get("best_rolling_mean", float("-inf"))),
+            "no_improve_evals": int(ckpt.get("no_improve_evals", 0)),
+            "elapsed_time": float(ckpt.get("elapsed_time", 0.0)),
+            "recent_rewards": list(ckpt.get("recent_rewards", [])),
+        }
+    elif args.load_model_path:
+        saved_state = torch.load(
+            args.load_model_path,
+            map_location=lambda storage, loc: storage,
+        )
+        shared_model.load_state_dict(saved_state)
+    elif args.load:
         saved_state = torch.load(
             f"{args.load_model_dir}{args.env}.dat",
             map_location=lambda storage, loc: storage,
@@ -180,18 +303,25 @@ if __name__ == "__main__":
             optimizer = SharedAdam(
                 shared_model.parameters(), lr=args.lr, amsgrad=args.amsgrad
             )
+        if ckpt is not None and ckpt.get("optimizer_state_dict") is not None:
+            optimizer.load_state_dict(ckpt["optimizer_state_dict"])
         optimizer.share_memory()
     else:
         optimizer = None
 
+    stop_event = mp.Event()
     processes = []
 
-    p = mp.Process(target=test, args=(args, shared_model))
+    p = mp.Process(
+        target=test, args=(args, shared_model, optimizer, stop_event, resume_state)
+    )
     p.start()
     processes.append(p)
     time.sleep(0.001)
     for rank in range(0, args.workers):
-        p = mp.Process(target=train, args=(rank, args, shared_model, optimizer))
+        p = mp.Process(
+            target=train, args=(rank, args, shared_model, optimizer, stop_event)
+        )
         p.start()
         processes.append(p)
         time.sleep(0.001)
