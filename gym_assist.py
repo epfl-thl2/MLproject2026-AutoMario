@@ -40,7 +40,6 @@ import gym
 import numpy as np
 import pygame
 import torch
-import sys
 
 from environment import process_frame, frame_stack, NormalizedEnv, ACTION_SETS, mario_env
 from model import MarioNET
@@ -48,27 +47,25 @@ from model import MarioNET
 
 gym.logger.set_level(40)
 
-if sys.platform.startswith("linux"):
-    os.environ["SDL_AUDIODRIVER"] = "pulseaudio"
-
-
 parser = argparse.ArgumentParser(description="MARIO_ASSIST")
 parser.add_argument("-ev", "--env", default="SuperMarioBros-v0")
 parser.add_argument("-lmr", "--load-model-dir", default="trained_models/")
 parser.add_argument("-as", "--action-set", default="assist", choices=sorted(ACTION_SETS),
-                    help="must match how the checkpoint was trained (assist = noop/right/right+A)")
+                    help="assist = noop/right/right+A, full = the original 10 actions. "
+                         "Default: detected from the checkpoint")
 parser.add_argument("-mel", "--max-episode-length", type=int, default=100000)
 parser.add_argument("-sr", "--skip-rate", type=int, default=4)
 parser.add_argument("-hs", "--hidden-size", type=int, default=512)
 parser.add_argument("-tps", "--time-per-stage", type=int, default=400)
 parser.add_argument("-s", "--seed", type=int, default=1)
-parser.add_argument("-lrs", "--load-rms-stats", action="store_true",
-                    help="load saved running-mean obs stats from test_env_data/")
+parser.add_argument("-lrs", "--load-rms-stats", action=argparse.BooleanOptionalAction, default=True,
+                    help="load the observation stats in test_env_data/ the models were trained with (-lrs). "
+                         "On by default: without them the policy sees wrongly scaled frames and gives no cues")
 parser.add_argument("--fps", type=int, default=60, help="emulator frames per second")
 parser.add_argument("--scale", type=int, default=2, help="window size multiplier")
 
 # --- cue timing (the knobs you will actually tune)
-parser.add_argument("--reaction", type=float, default=0.30,
+parser.add_argument("--reaction", type=float, default=0.40,
                     help="seconds before the jump point at which the cue plays")
 parser.add_argument("--horizon", type=int, default=8,
                     help="agent steps to look ahead for its next jump (16 = ~1 s at skip 4)")
@@ -105,6 +102,20 @@ args = parser.parse_args()
 torch.manual_seed(args.seed)
 
 # ----------------------------------------------------------------- env / model
+# The checkpoint decides the action set: its actor head has one row per action.
+ckpt_path = f"{args.load_model_dir}{args.env}.dat"
+checkpoint = torch.load(ckpt_path, map_location=lambda s, l: s)
+n_actions = checkpoint["actor_linear.weight"].shape[0]
+set_for_size = {len(v): k for k, v in ACTION_SETS.items()}
+if n_actions not in set_for_size:
+    raise SystemExit(f"{ckpt_path} has {n_actions} actions, expected one of {sorted(set_for_size)}")
+if args.action_set is None:
+    args.action_set = set_for_size[n_actions]
+    print(f"checkpoint has {n_actions} actions -> using --action-set {args.action_set}")
+elif len(ACTION_SETS[args.action_set]) != n_actions:
+    raise SystemExit(f"--action-set {args.action_set} has {len(ACTION_SETS[args.action_set])} actions "
+                     f"but {ckpt_path} has {n_actions}; use --action-set {set_for_size[n_actions]} or drop the flag")
+
 env = mario_env(args.env, args)  # outermost wrapper is JoypadSpace
 joy = env
 base = env.unwrapped
@@ -118,6 +129,17 @@ def find_wrapper(e, cls):
     raise RuntimeError(f"{cls.__name__} not found in wrapper chain")
 
 
+def rebuild_start_backup():
+    """nes-py has ONE emulator save slot: reset() restores it, and the level start is stored there.
+    rollout() reuses that slot for its look-ahead, so after a game over the game would restart from
+    the last look-ahead snapshot (possibly mid-death, dying again every frame). Before a real reset,
+    rebuild the level-start snapshot the same way gym_super_mario_bros does when it is created."""
+    base._has_backup = False
+    base.reset()               # hard reset of the console (no backup -> real power-on reset)
+    base._skip_start_screen()  # also writes the stage for single-stage envs
+    base._backup()
+
+
 norm = find_wrapper(env, NormalizedEnv)
 stack = find_wrapper(env, frame_stack)
 if args.load_rms_stats:
@@ -125,9 +147,7 @@ if args.load_rms_stats:
 norm.set_training_off()
 
 model = MarioNET(env.observation_space.shape[0], env.action_space, args)
-model.load_state_dict(
-    torch.load(f"{args.load_model_dir}{args.env}.dat", map_location=lambda s, l: s)
-)
+model.load_state_dict(checkpoint)
 model.eval()
 
 # --------------------------------------------------------------------- display
@@ -446,6 +466,8 @@ try:
         st.dying = dying_now
 
         if done:
+            if env.was_real_done:      # game over / out of time: the real reset restores the save slot
+                rebuild_start_backup()
             obs = env.reset()
             hx, cx = zeros(), zeros()
             st.reset()
