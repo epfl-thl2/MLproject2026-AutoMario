@@ -58,11 +58,9 @@ CUSTOM_MOVEMENT = [
     ["right"],
     ["right", "A"],
     ["right", "B"],
-    ["right", "A", "B"],
     ["A"],
     ["left", "A"],
     ["left", "B"],
-    ["left", "A", "B"],
     ["down"],
 ]
 
