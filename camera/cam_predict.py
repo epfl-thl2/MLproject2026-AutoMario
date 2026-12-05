@@ -1,0 +1,317 @@
+"""
+Camera-based Mario jump assist: reads live camera frames, warps & preprocesses them
+into MarioNET's exact input format, and plays a continuous hold tone while the agent
+advises holding jump ('A'), matching human_play.py without emulator access.
+
+Controls (click the OpenCV window first):
+    Q or ESC = quit     R = reset LSTM hidden state & frame stack
+"""
+from __future__ import division
+
+import argparse
+import os
+import pickle
+import sys
+import time
+from collections import deque
+from pathlib import Path
+from types import SimpleNamespace
+
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+if sys.platform.startswith("linux"):
+    os.environ["SDL_AUDIODRIVER"] = "pulseaudio"
+
+import cv2
+import numpy as np
+import pygame
+pygame.mixer.pre_init(44100, -16, 2, 256)
+pygame.mixer.init() 
+import torch
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+from environment import CUSTOM_MOVEMENT, RunningMeanStd, process_frame  # noqa: E402
+from model import MarioNET  # noqa: E402
+
+
+JUMP_HZ = 700
+
+
+def resolve_path(path_str):
+    """Resolve a path against CWD first, then the repository root."""
+    path = Path(path_str)
+    if path.exists():
+        return path
+    root_candidate = ROOT_DIR / path
+    if root_candidate.exists():
+        return root_candidate
+    return path
+
+
+def load_obs_rms(rms_path):
+    """Load saved RunningMeanStd stats from test_env_data/obs_rms.pkl."""
+    _ = RunningMeanStd  # Keep environment.RunningMeanStd referenced for pickle.
+    with open(rms_path, "rb") as f:
+        return pickle.load(f)
+
+
+def has_a(action_id):
+    return "A" in CUSTOM_MOVEMENT[action_id]
+
+
+def make_tone(mix_freq, mix_ch, seconds, hz, hz_end=None, vol=0.10, fade_ms=4):
+    """Square-wave beep, optionally sweeping hz -> hz_end, with short fades (no clicks)."""
+    n = max(int(mix_freq * seconds), 2)
+    freq = np.linspace(hz, hz_end if hz_end else hz, n)
+    wave = np.sign(np.sin(2 * np.pi * np.cumsum(freq) / mix_freq))
+    fade = max(1, min(int(fade_ms / 1000 * mix_freq), n // 2))
+    env_ = np.ones(n)
+    if fade_ms:
+        env_[:fade] = np.linspace(0, 1, fade)
+        env_[-fade:] = np.linspace(1, 0, fade)
+    data = (wave * env_ * vol * 32767).astype(np.int16)
+    if mix_ch == 2:
+        data = np.column_stack([data, data])
+    return pygame.sndarray.make_sound(np.ascontiguousarray(data))
+
+
+def preprocess_obs(nes_rgb, frame_stack, obs_rms=None, denoise=False):
+    """Convert a 256x240 RGB frame into a normalized (1, 4, 80, 80) float32 array."""
+    frame_in = nes_rgb
+    if denoise:
+        frame_in = cv2.bilateralFilter(frame_in, d=5, sigmaColor=35, sigmaSpace=35)
+
+    gray_80 = process_frame(frame_in)
+
+    if len(frame_stack) == 0:
+        for _ in range(frame_stack.maxlen):
+            frame_stack.append(gray_80)
+    else:
+        frame_stack.append(gray_80)
+
+    obs = np.stack(frame_stack, axis=0).reshape((1, 4, 80, 80)).astype(np.float32)
+
+    if obs_rms is not None:
+        obs = np.clip(
+            (obs - obs_rms.mean) / np.sqrt(obs_rms.var + 1e-8),
+            -10.0,
+            10.0,
+        ).astype(np.float32)
+
+    return obs, gray_80
+
+
+@torch.no_grad()
+def policy(model, obs_tensor, hx, cx):
+    _, logit, hx, cx = model(obs_tensor, hx, cx)
+    return int(logit.argmax(1).item()), hx, cx
+
+
+def init_hidden(hidden_size, gpu_id):
+    hx = torch.zeros(1, hidden_size)
+    cx = torch.zeros(1, hidden_size)
+    if gpu_id >= 0:
+        hx = hx.cuda(gpu_id)
+        cx = cx.cuda(gpu_id)
+    return hx, cx
+
+
+def build_preview(nes_bgr, gray_80, action_id, cue_active, fps):
+    nes_big = cv2.resize(nes_bgr, (512, 480), interpolation=cv2.INTER_NEAREST)
+    model_vis = cv2.resize(
+        np.clip(gray_80, 0, 255).astype(np.uint8),
+        (240, 240),
+        interpolation=cv2.INTER_NEAREST,
+    )
+    model_vis = cv2.cvtColor(model_vis, cv2.COLOR_GRAY2BGR)
+
+    canvas = np.zeros((480, 512 + 240, 3), dtype=np.uint8)
+    canvas[:, :512] = nes_big
+    canvas[:240, 512:] = model_vis
+
+    buttons = "+".join(CUSTOM_MOVEMENT[action_id])
+    cue_text = "HOLD JUMP (A)" if cue_active else "RELEASE"
+    cue_color = (0, 255, 0) if cue_active else (180, 180, 180)
+
+    cv2.putText(canvas, f"Action: {buttons}", (522, 280), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (255, 255, 255), 2)
+    cv2.putText(canvas, f"Cue   : {cue_text}", (522, 320), cv2.FONT_HERSHEY_SIMPLEX, 0.65, cue_color, 2)
+    cv2.putText(canvas, f"FPS   : {fps:.1f}", (522, 360), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1)
+    cv2.putText(canvas, "Q/ESC: quit  R: reset", (522, 440), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (180, 180, 180), 1)
+    return canvas
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(description="MARIO_CAM_ASSIST_LIVE")
+    parser.add_argument("--source", default="2", help="camera index (e.g. 2) or stream URL")
+    parser.add_argument("--matrix", default="M.npy", help="saved perspective transform M.npy")
+    parser.add_argument("-lmr", "--load-model-dir", default="trained_models/")
+    parser.add_argument("-ev", "--env", default="SuperMarioBros-v0")
+    parser.add_argument("--model", default=None, help="explicit path to .dat weights (overrides -lmr/-ev)")
+    parser.add_argument("-sr", "--skip-rate", type=int, default=4, help="frame skip rate (default: 4)")
+    parser.add_argument("-hs", "--hidden-size", type=int, default=512)
+    parser.add_argument("-s", "--seed", type=int, default=1)
+    parser.add_argument("--gpu-id", type=int, default=-1, help="GPU to use [-1 CPU only]")
+    parser.add_argument("--rms-path", default="test_env_data/obs_rms.pkl")
+    parser.add_argument("--no-rms", action="store_true", help="disable obs_rms normalization")
+    parser.add_argument("--denoise", action="store_true", help="apply mild bilateral filter before process_frame")
+
+    # --- cue & audio settings (matching human_play.py)
+    parser.add_argument(
+        "--max-cue-steps",
+        type=int,
+        default=25,
+        help="safety cap (in agent steps) on how long a hold tone plays",
+    )
+    parser.add_argument(
+        "--audio-buffer",
+        type=int,
+        default=256,
+        help="mixer buffer in samples (256 = ~6 ms; use 512 if audio crackles)",
+    )
+    parser.add_argument("--no-display", action="store_true", help="run headless without OpenCV preview")
+    parser.add_argument("--log", action="store_true", help="print live cue events")
+    return parser.parse_args()
+
+
+def main():
+    args = parse_args()
+    torch.manual_seed(args.seed)
+
+    source = int(args.source) if args.source.isdigit() else args.source
+    matrix_path = resolve_path(args.matrix)
+    model_path = resolve_path(args.model if args.model else f"{args.load_model_dir}{args.env}.dat")
+
+    if not matrix_path.exists():
+        raise FileNotFoundError(f"Perspective matrix not found: {matrix_path}")
+    if not model_path.exists():
+        raise FileNotFoundError(f"Model weights not found: {model_path}")
+
+    M = np.load(matrix_path)
+
+    obs_rms = None
+    if not args.no_rms:
+        rms_path = resolve_path(args.rms_path)
+        if not rms_path.exists():
+            raise FileNotFoundError(f"obs_rms stats not found: {rms_path} (use --no-rms to skip)")
+        obs_rms = load_obs_rms(rms_path)
+
+    # ------------------------------------------------------------------- model
+    dummy_action_space = SimpleNamespace(n=len(CUSTOM_MOVEMENT))
+    model = MarioNET(4, dummy_action_space, args)
+    model.load_state_dict(torch.load(model_path, map_location=lambda s, l: s))
+    model.eval()
+    if args.gpu_id >= 0:
+        model = model.cuda(args.gpu_id)
+
+    hx, cx = init_hidden(args.hidden_size, args.gpu_id)
+
+    # ------------------------------------------------------------------ sounds
+    #pygame.mixer.pre_init(44100, -16, 2, args.audio_buffer)
+    #pygame.init()
+    mix_freq, _, mix_ch = pygame.mixer.get_init()
+    snd_hold = make_tone(mix_freq, mix_ch, 0.1, JUMP_HZ, fade_ms=0)
+    ch_cue = pygame.mixer.Channel(0)
+
+    # ------------------------------------------------------------------ camera
+    cap = cv2.VideoCapture(source)
+    cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+    if not cap.isOpened():
+        pygame.mixer.quit()
+        raise RuntimeError(f"Cannot open camera source: {source}")
+
+    frame_stack = deque(maxlen=4)
+    skip_rate = max(1, args.skip_rate)
+    frame_count = 0
+    step_count = 0
+
+    cue_active = False
+    cue_steps = 0
+    wait_release = False
+
+    advised_action = 0
+    last_gray_80 = np.zeros((80, 80), dtype=np.float32)
+    last_time = time.monotonic()
+    fps = 0.0
+
+    try:
+        while True:
+            ok, frame = cap.read()
+            if not ok:
+                continue
+
+            frame_count += 1
+            # 1) Flatten raw camera frame to 256x240 NES screen
+            nes_bgr = cv2.warpPerspective(frame, M, (256, 240), flags=cv2.INTER_AREA)
+
+            if frame_count == 1 or frame_count % skip_rate == 0:
+                step_count += 1
+                # 2) Convert BGR -> RGB like gym and preprocess to (1, 4, 80, 80)
+                nes_rgb = cv2.cvtColor(nes_bgr, cv2.COLOR_BGR2RGB)
+                obs, last_gray_80 = preprocess_obs(
+                    nes_rgb, frame_stack, obs_rms=obs_rms, denoise=args.denoise
+                )
+                obs_tensor = torch.from_numpy(obs)
+                if args.gpu_id >= 0:
+                    obs_tensor = obs_tensor.cuda(args.gpu_id)
+
+                # 3) Query agent directly on the current camera observation
+                advised_action, hx, cx = policy(model, obs_tensor, hx, cx)
+                advise_jump = has_a(advised_action)
+
+                if not advise_jump:
+                    wait_release = False
+
+                # 4) Play tone continuously while player should hold jump ('A')
+                if not cue_active:
+                    if advise_jump and not wait_release:
+                        ch_cue.play(snd_hold, loops=-1)
+                        cue_active = True
+                        cue_steps = 0
+                        if args.log:
+                            print(f"CUE START at step={step_count} action={CUSTOM_MOVEMENT[advised_action]}", flush=True)
+                else:
+                    cue_steps += 1
+                    if (not advise_jump) or cue_steps >= args.max_cue_steps:
+                        ch_cue.fadeout(15)
+                        cue_active = False
+                        wait_release = advise_jump
+                        if args.log:
+                            reason = "timeout" if advise_jump else "release"
+                            print(f"CUE STOP  at step={step_count} (held {cue_steps} steps, {reason})", flush=True)
+
+                now = time.monotonic()
+                dt = now - last_time
+                if dt > 0:
+                    fps = 0.9 * fps + 0.1 * (1.0 / dt) if fps > 0 else (1.0 / dt)
+                last_time = now
+
+            if not args.no_display:
+                preview = build_preview(nes_bgr, last_gray_80, advised_action, cue_active, fps)
+                cv2.imshow("Mario Camera - live cues (Q/ESC to quit)", preview)
+                key = cv2.waitKey(1) & 0xFF
+                if key in (ord("q"), 27):
+                    break
+                if key == ord("r"):
+                    hx, cx = init_hidden(args.hidden_size, args.gpu_id)
+                    frame_stack.clear()
+                    pygame.mixer.stop()
+                    cue_active = False
+                    cue_steps = 0
+                    wait_release = False
+                    if args.log:
+                        print("RESET LSTM state and frame stack", flush=True)
+
+    except KeyboardInterrupt:
+        pass
+    finally:
+        pygame.mixer.stop()
+        pygame.mixer.quit()
+        cap.release()
+        if not args.no_display:
+            cv2.destroyAllWindows()
+
+
+if __name__ == "__main__":
+    main()
