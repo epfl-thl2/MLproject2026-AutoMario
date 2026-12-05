@@ -151,6 +151,15 @@ parser.add_argument(
     help="full: original 10 actions. assist: {noop, right, right+A}, B is never pressed",
 )
 parser.add_argument(
+    "--delay",
+    type=int,
+    nargs="+",
+    default=None,
+    metavar="N",
+    help="human reaction delay in env steps. One value = fixed delay (--delay 4), "
+         "two values = random range (--delay 3 5). Omit for no delay.",
+)
+parser.add_argument(
     "-ts",
     "--train_stages",
     action="store_true",
