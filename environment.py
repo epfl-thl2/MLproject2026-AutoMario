@@ -56,12 +56,7 @@ STAGE_LIST = [
 CUSTOM_MOVEMENT = [
     ["NOOP"],
     ["right"],
-    ["right", "A"],
-    ["right", "B"],
-    ["A"],
-    ["left", "A"],
-    ["left", "B"],
-    ["down"],
+    ["right", "A"]
 ]
 
 
@@ -88,12 +83,9 @@ def mario_env(env_id, args, noise=True):
     env = frame_stack(env)
     env = NormalizedEnv(env)
     env = JoypadSpace(env, CUSTOM_MOVEMENT)
-    if noise:  # new
-        delay_min = getattr(args, "delay_min", 3)
-        delay_max = getattr(args, "delay_max", 10)
+    if noise:
         env = HumanNoise(
-            env,
-            delay_range=(delay_min, delay_max),
+            env
         )
     return env
 
@@ -419,7 +411,7 @@ class NormalizedEnv(ObservationWrapper):
 class HumanNoise(gym.Wrapper):
     """Simulates human reaction latency by delaying executed actions."""
 
-    def __init__(self, env, delay_range=(3, 5)):
+    def __init__(self, env, delay_range=(4, 4)):
         super().__init__(env)
         self.delay_range = delay_range
         self.queue = deque()
