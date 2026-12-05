@@ -74,7 +74,18 @@ ASSIST_MOVEMENT = [
     ["right", "A"],
 ]
 
-ACTION_SETS = {"full": CUSTOM_MOVEMENT, "assist": ASSIST_MOVEMENT}
+RM_HIGH_JUMP_MOVEMENT = [
+    ["NOOP"],
+    ["right"],
+    ["right", "A"],
+    ["right", "B"],
+    ["A"],
+    ["left", "A"],
+    ["left", "B"],
+    ["down"],
+]
+
+ACTION_SETS = {"full": CUSTOM_MOVEMENT, "assist": ASSIST_MOVEMENT, "rm_high_jump" : RM_HIGH_JUMP_MOVEMENT}
 
 
 word_stage_time = {
