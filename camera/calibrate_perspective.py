@@ -1,6 +1,6 @@
 import cv2, numpy as np
 
-SOURCE = 2   # 0 = first camera; or a URL like "http://192.168.1.20:8080/video" for a phone app
+SOURCE = 0 # 0 = first camera; or a URL like "http://192.168.1.20:8080/video" for a phone app
 W, H = 256, 240
 
 cap = cv2.VideoCapture(SOURCE)

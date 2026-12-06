@@ -15,7 +15,6 @@ import sys
 import time
 from collections import deque
 from pathlib import Path
-from types import SimpleNamespace
 
 os.environ.setdefault("OMP_NUM_THREADS", "1")
 if sys.platform.startswith("linux"):
@@ -32,8 +31,8 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from environment import CUSTOM_MOVEMENT, RunningMeanStd, process_frame  # noqa: E402
-from model import MarioNET  # noqa: E402
+from environment import RunningMeanStd, process_frame  # noqa: E402
+from camera.model_loader import load_policy  # noqa: E402
 
 
 JUMP_HZ = 700
@@ -57,8 +56,8 @@ def load_obs_rms(rms_path):
         return pickle.load(f)
 
 
-def has_a(action_id):
-    return "A" in CUSTOM_MOVEMENT[action_id]
+def has_a(actions, action_id):
+    return "A" in actions[action_id]
 
 
 def make_tone(mix_freq, mix_ch, seconds, hz, hz_end=None, vol=0.10, fade_ms=4):
@@ -118,7 +117,7 @@ def init_hidden(hidden_size, gpu_id):
     return hx, cx
 
 
-def build_preview(nes_bgr, gray_80, action_id, cue_active, fps):
+def build_preview(nes_bgr, gray_80, actions, action_id, cue_active, fps):
     nes_big = cv2.resize(nes_bgr, (512, 480), interpolation=cv2.INTER_NEAREST)
     model_vis = cv2.resize(
         np.clip(gray_80, 0, 255).astype(np.uint8),
@@ -131,7 +130,7 @@ def build_preview(nes_bgr, gray_80, action_id, cue_active, fps):
     canvas[:, :512] = nes_big
     canvas[:240, 512:] = model_vis
 
-    buttons = "+".join(CUSTOM_MOVEMENT[action_id])
+    buttons = "+".join(actions[action_id])
     cue_text = "HOLD JUMP (A)" if cue_active else "RELEASE"
     cue_color = (0, 255, 0) if cue_active else (180, 180, 180)
 
@@ -150,7 +149,11 @@ def parse_args():
     parser.add_argument("-ev", "--env", default="SuperMarioBros-v0")
     parser.add_argument("--model", default=None, help="explicit path to .dat weights (overrides -lmr/-ev)")
     parser.add_argument("-sr", "--skip-rate", type=int, default=4, help="frame skip rate (default: 4)")
-    parser.add_argument("-hs", "--hidden-size", type=int, default=512)
+    parser.add_argument(
+        "--actions",
+        default=None,
+        help="override action list, e.g. \"NOOP;right;right+A\" (default: picked from the number of model heads)",
+    )
     parser.add_argument("-s", "--seed", type=int, default=1)
     parser.add_argument("--gpu-id", type=int, default=-1, help="GPU to use [-1 CPU only]")
     parser.add_argument("--rms-path", default="test_env_data/obs_rms.pkl")
@@ -198,14 +201,11 @@ def main():
         obs_rms = load_obs_rms(rms_path)
 
     # ------------------------------------------------------------------- model
-    dummy_action_space = SimpleNamespace(n=len(CUSTOM_MOVEMENT))
-    model = MarioNET(4, dummy_action_space, args)
-    model.load_state_dict(torch.load(model_path, map_location=lambda s, l: s))
-    model.eval()
-    if args.gpu_id >= 0:
-        model = model.cuda(args.gpu_id)
+    # Number of actions + hidden size are read from the checkpoint, so the same
+    # command works for the 10-head and the 3-head model.
+    model, actions, hidden_size = load_policy(model_path, args.gpu_id, args.actions)
 
-    hx, cx = init_hidden(args.hidden_size, args.gpu_id)
+    hx, cx = init_hidden(hidden_size, args.gpu_id)
 
     # ------------------------------------------------------------------ sounds
     #pygame.mixer.pre_init(44100, -16, 2, args.audio_buffer)
@@ -258,7 +258,7 @@ def main():
 
                 # 3) Query agent directly on the current camera observation
                 advised_action, hx, cx = policy(model, obs_tensor, hx, cx)
-                advise_jump = has_a(advised_action)
+                advise_jump = has_a(actions, advised_action)
 
                 if not advise_jump:
                     wait_release = False
@@ -270,7 +270,7 @@ def main():
                         cue_active = True
                         cue_steps = 0
                         if args.log:
-                            print(f"CUE START at step={step_count} action={CUSTOM_MOVEMENT[advised_action]}", flush=True)
+                            print(f"CUE START at step={step_count} action={actions[advised_action]}", flush=True)
                 else:
                     cue_steps += 1
                     if (not advise_jump) or cue_steps >= args.max_cue_steps:
@@ -288,13 +288,13 @@ def main():
                 last_time = now
 
             if not args.no_display:
-                preview = build_preview(nes_bgr, last_gray_80, advised_action, cue_active, fps)
+                preview = build_preview(nes_bgr, last_gray_80, actions, advised_action, cue_active, fps)
                 cv2.imshow("Mario Camera - live cues (Q/ESC to quit)", preview)
                 key = cv2.waitKey(1) & 0xFF
                 if key in (ord("q"), 27):
                     break
                 if key == ord("r"):
-                    hx, cx = init_hidden(args.hidden_size, args.gpu_id)
+                    hx, cx = init_hidden(hidden_size, args.gpu_id)
                     frame_stack.clear()
                     pygame.mixer.stop()
                     cue_active = False

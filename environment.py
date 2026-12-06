@@ -66,6 +66,33 @@ CUSTOM_MOVEMENT = [
     ["down"],
 ]
 
+LIMITED_MOVEMENT = [
+    ["NOOP"],
+    ["right"],
+    ["right", "A"],
+]
+
+# Action space of the 8-head model (remove-b-with-latency-1-1.dat):
+# CUSTOM_MOVEMENT without the "A+B" combos.
+NO_AB_MOVEMENT = [
+    ["NOOP"],
+    ["right"],
+    ["right", "A"],
+    ["right", "B"],
+    ["A"],
+    ["left", "A"],
+    ["left", "B"],
+    ["down"],
+]
+
+# Number of policy-head outputs -> action list. Used to pick the right list
+# automatically when loading a checkpoint (see camera/model_loader.py).
+ACTION_SETS = {
+    len(CUSTOM_MOVEMENT): CUSTOM_MOVEMENT,
+    len(NO_AB_MOVEMENT): NO_AB_MOVEMENT,
+    len(LIMITED_MOVEMENT): LIMITED_MOVEMENT,
+}
+
 
 word_stage_time = {
     1: {1: 400, 2: 400, 3: 300, 4: 300},
