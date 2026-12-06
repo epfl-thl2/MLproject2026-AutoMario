@@ -117,7 +117,7 @@ def init_hidden(hidden_size, gpu_id):
     return hx, cx
 
 
-def build_preview(nes_bgr, gray_80, actions, action_id, cue_active, fps):
+def build_preview(nes_bgr, gray_80, actions, action_id, cue_active, fps, cam_fps):
     nes_big = cv2.resize(nes_bgr, (512, 480), interpolation=cv2.INTER_NEAREST)
     model_vis = cv2.resize(
         np.clip(gray_80, 0, 255).astype(np.uint8),
@@ -136,7 +136,8 @@ def build_preview(nes_bgr, gray_80, actions, action_id, cue_active, fps):
 
     cv2.putText(canvas, f"Action: {buttons}", (522, 280), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (255, 255, 255), 2)
     cv2.putText(canvas, f"Cue   : {cue_text}", (522, 320), cv2.FONT_HERSHEY_SIMPLEX, 0.65, cue_color, 2)
-    cv2.putText(canvas, f"FPS   : {fps:.1f}", (522, 360), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1)
+    cv2.putText(canvas, f"Steps/s: {fps:.1f} (target 15)", (522, 360), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1)
+    cv2.putText(canvas, f"Cam fps: {cam_fps:.1f}", (522, 390), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1)
     cv2.putText(canvas, "Q/ESC: quit  R: reset", (522, 440), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (180, 180, 180), 1)
     return canvas
 
@@ -148,7 +149,19 @@ def parse_args():
     parser.add_argument("-lmr", "--load-model-dir", default="trained_models/")
     parser.add_argument("-ev", "--env", default="SuperMarioBros-v0")
     parser.add_argument("--model", default=None, help="explicit path to .dat weights (overrides -lmr/-ev)")
-    parser.add_argument("-sr", "--skip-rate", type=int, default=4, help="frame skip rate (default: 4)")
+    parser.add_argument(
+        "-sr",
+        "--skip-rate",
+        type=int,
+        default=4,
+        help="emulator frames per agent step used in TRAINING (default: 4 -> one decision every 4/60 s = 66.7 ms)",
+    )
+    parser.add_argument(
+        "--step-ms",
+        type=float,
+        default=None,
+        help="override the decision interval in ms (default: skip-rate * 1000 / 60)",
+    )
     parser.add_argument(
         "--actions",
         default=None,
@@ -222,9 +235,15 @@ def main():
         raise RuntimeError(f"Cannot open camera source: {source}")
 
     frame_stack = deque(maxlen=4)
-    skip_rate = max(1, args.skip_rate)
+    # Decisions are scheduled in REAL TIME so one agent step lasts as long as it did
+    # in training (skip_rate emulator frames at 60 fps), whatever the camera's frame rate.
+    step_interval = (args.step_ms / 1000.0) if args.step_ms else max(1, args.skip_rate) / 60.0
+    print(f"Decision interval: {step_interval * 1000:.1f} ms ({1 / step_interval:.1f} steps/s)")
+    next_step_time = None
     frame_count = 0
     step_count = 0
+    cam_fps = 0.0
+    last_frame_time = time.monotonic()
 
     cue_active = False
     cue_steps = 0
@@ -242,10 +261,25 @@ def main():
                 continue
 
             frame_count += 1
+            frame_time = time.monotonic()
+            fdt = frame_time - last_frame_time
+            if fdt > 0:
+                cam_fps = 0.9 * cam_fps + 0.1 * (1.0 / fdt) if cam_fps > 0 else (1.0 / fdt)
+            last_frame_time = frame_time
+
             # 1) Flatten raw camera frame to 256x240 NES screen
             nes_bgr = cv2.warpPerspective(frame, M, (256, 240), flags=cv2.INTER_AREA)
 
-            if frame_count == 1 or frame_count % skip_rate == 0:
+            # Take a decision on the frame nearest to the scheduled step time
+            # (tolerance = half a camera frame, so a 30 fps camera lands on every 2nd frame).
+            tol = 0.5 / cam_fps if cam_fps > 0 else 0.0
+            if next_step_time is None or frame_time >= next_step_time - tol:
+                if next_step_time is None or frame_time - next_step_time > step_interval:
+                    # first step, or we fell more than a full step behind: re-anchor
+                    next_step_time = frame_time + step_interval
+                else:
+                    # keep a fixed cadence (average rate stays exact despite frame jitter)
+                    next_step_time += step_interval
                 step_count += 1
                 # 2) Convert BGR -> RGB like gym and preprocess to (1, 4, 80, 80)
                 nes_rgb = cv2.cvtColor(nes_bgr, cv2.COLOR_BGR2RGB)
@@ -288,7 +322,7 @@ def main():
                 last_time = now
 
             if not args.no_display:
-                preview = build_preview(nes_bgr, last_gray_80, actions, advised_action, cue_active, fps)
+                preview = build_preview(nes_bgr, last_gray_80, actions, advised_action, cue_active, fps, cam_fps)
                 cv2.imshow("Mario Camera - live cues (Q/ESC to quit)", preview)
                 key = cv2.waitKey(1) & 0xFF
                 if key in (ord("q"), 27):
