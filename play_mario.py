@@ -11,6 +11,7 @@ import argparse
 import gym
 import numpy as np
 import pygame
+import cv2
 
 from environment import mario_env, CUSTOM_MOVEMENT
 
@@ -84,6 +85,7 @@ def main():
         return action_for[pressed]
 
     env.reset()
+    cv2.imwrite("emu.png", cv2.cvtColor(base.screen, cv2.COLOR_RGB2BGR))
     running = True
 
     try:
