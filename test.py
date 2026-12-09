@@ -26,7 +26,7 @@ def test(args, shared_model):
     if gpu_id >= 0:
         torch.cuda.manual_seed(args.seed)
     env_id = args.env
-    if args.train_stages:
+    if args.stages or args.train_stages:
         env_stage = random.choice(args.stages or STAGE_LIST)
         env_id = f"SuperMarioBros-{env_stage}-v0"
     env = mario_env(env_id, args)
