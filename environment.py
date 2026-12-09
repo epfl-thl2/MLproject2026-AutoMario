@@ -108,6 +108,8 @@ def mario_env(env_id, args):
     env = RewardWrapper(env)
     env._max_episode_steps = args.max_episode_length
     env = MarioRescale(env)
+    if getattr(args, "domain_rand", False):
+        env = CameraDomainRandomizer(env, prob=0.8)
     env = frame_stack(env)
     env = NormalizedEnv(env)
     env = JoypadSpace(env, ACTION_SETS[getattr(args, "action_set", "full")])
@@ -454,3 +456,34 @@ class HumanNoise(gym.Wrapper):
         self.queue.append(advised)
         executed = self.queue.popleft() if len(self.queue) > self.delay else 0
         return self.env.step(executed)
+
+class CameraDomainRandomizer(gym.ObservationWrapper):
+    """Simulates webcam exposure, contrast, gamma, blur, and noise during training."""
+    def __init__(self, env, prob=0.8):
+        super().__init__(env)
+        self.prob = prob
+
+    def observation(self, obs):
+        if np.random.rand() > self.prob:
+            return obs
+
+        img = obs.astype(np.float32)
+
+        # 1. Random contrast (alpha) and brightness shift (beta)
+        alpha = np.random.uniform(0.60, 1.30)
+        beta = np.random.uniform(-45.0, 25.0)
+        img = img * alpha + beta
+
+        # 2. Non-linear camera gamma curve
+        gamma = np.random.uniform(0.80, 1.35)
+        img = 255.0 * np.power(np.clip(img, 0.0, 255.0) / 255.0, gamma)
+
+        # 3. Mild lens softness / resampling blur
+        if np.random.rand() < 0.5:
+            img = cv2.GaussianBlur(img, (3, 3), sigmaX=np.random.uniform(0.3, 0.9))
+
+        # 4. Camera sensor grain
+        if np.random.rand() < 0.5:
+            img = img + np.random.normal(0.0, np.random.uniform(1.0, 4.0), img.shape)
+
+        return np.clip(img, 0.0, 255.0).astype(np.float32)

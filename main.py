@@ -171,6 +171,11 @@ parser.add_argument(
     default=None,
     help="comma- or space-separated stages to train on, e.g. 1-1,1-2 or 1-1 1-2",
 )
+parser.add_argument(
+    "--domain_rand",
+    action="store_true",
+    help="enable camera domain randomization (brightness, contrast, gamma, blur, noise) during training",
+)
 
 
 # Based on
