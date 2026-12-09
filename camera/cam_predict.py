@@ -76,7 +76,7 @@ def make_tone(mix_freq, mix_ch, seconds, hz, hz_end=None, vol=0.10, fade_ms=4):
     return pygame.sndarray.make_sound(np.ascontiguousarray(data))
 
 
-def preprocess_obs(nes_rgb, frame_stack, obs_rms=None, denoise=False, hist_lut=None):
+def preprocess_obs(nes_rgb, frame_stack, obs_rms=None, denoise=False, emu_stats=None):
     """Convert a 256x240 RGB frame into a normalized (1, 4, 80, 80) float32 array."""
     frame_in = nes_rgb
     if denoise:
@@ -84,9 +84,10 @@ def preprocess_obs(nes_rgb, frame_stack, obs_rms=None, denoise=False, hist_lut=N
 
     gray_80 = process_frame(frame_in)
 
-    if hist_lut is not None:
-        idx = np.clip(np.rint(gray_80), 0, 255).astype(np.uint8)
-        gray_80 = hist_lut[idx].astype(np.float32)
+    if emu_stats is not None:
+        target_mean, target_std = emu_stats[0], emu_stats[1]
+        gray_80 = (gray_80 - gray_80.mean()) * (target_std / (gray_80.std() + 1e-6)) + target_mean
+        gray_80 = np.clip(gray_80, 0.0, 255.0).astype(np.float32)
 
     if len(frame_stack) == 0:
         for _ in range(frame_stack.maxlen):
@@ -177,9 +178,9 @@ def parse_args():
     parser.add_argument("--no-rms", action="store_true", help="disable obs_rms normalization")
     parser.add_argument("--denoise", action="store_true", help="apply mild bilateral filter before process_frame")
     parser.add_argument(
-        "--hist-lut",
+        "--emu-stats",
         default=None,
-        help="optional path to 256-entry histogram matching LUT .npy (e.g. cam_to_emu_lut.npy)",
+        help="optional path to [mean, std] .npy file (e.g. emu_stats.npy) for linear contrast matching",
     )
     # --- cue & audio settings (matching human_play.py)
     parser.add_argument(
@@ -221,15 +222,15 @@ def main():
             raise FileNotFoundError(f"obs_rms stats not found: {rms_path} (use --no-rms to skip)")
         obs_rms = load_obs_rms(rms_path)
 
-    hist_lut = None
-    if args.hist_lut:
-        lut_path = resolve_path(args.hist_lut)
-        if not lut_path.exists():
-            raise FileNotFoundError(f"Histogram LUT not found: {lut_path}")
-        hist_lut = np.load(lut_path)
-        if hist_lut.shape != (256,):
-            raise ValueError(f"Expected 256-element LUT, got shape {hist_lut.shape}")
-        print(f"Loaded histogram LUT: {lut_path}")
+    emu_stats = None
+    if args.emu_stats:
+        stats_path = resolve_path(args.emu_stats)
+        if not stats_path.exists():
+            raise FileNotFoundError(f"Emulator stats not found: {stats_path}")
+        emu_stats = np.load(stats_path)
+        if emu_stats.shape != (2,):
+            raise ValueError(f"Expected 2-element [mean, std] array, got shape {emu_stats.shape}")
+        print(f"Loaded emu_stats: mean={emu_stats[0]:.1f}, std={emu_stats[1]:.1f}")
 
     # ------------------------------------------------------------------- model
     # Number of actions + hidden size are read from the checkpoint, so the same
@@ -302,7 +303,7 @@ def main():
                 # 2) Convert BGR -> RGB like gym and preprocess to (1, 4, 80, 80)
                 nes_rgb = cv2.cvtColor(nes_bgr, cv2.COLOR_BGR2RGB)
                 obs, last_gray_80 = preprocess_obs(
-                    nes_rgb, frame_stack, obs_rms=obs_rms, denoise=args.denoise, hist_lut=hist_lut
+                    nes_rgb, frame_stack, obs_rms=obs_rms, denoise=args.denoise, emu_stats=emu_stats
                 )
                 obs_tensor = torch.from_numpy(obs)
                 if args.gpu_id >= 0:
