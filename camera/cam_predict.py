@@ -76,13 +76,17 @@ def make_tone(mix_freq, mix_ch, seconds, hz, hz_end=None, vol=0.10, fade_ms=4):
     return pygame.sndarray.make_sound(np.ascontiguousarray(data))
 
 
-def preprocess_obs(nes_rgb, frame_stack, obs_rms=None, denoise=False):
+def preprocess_obs(nes_rgb, frame_stack, obs_rms=None, denoise=False, hist_lut=None):
     """Convert a 256x240 RGB frame into a normalized (1, 4, 80, 80) float32 array."""
     frame_in = nes_rgb
     if denoise:
         frame_in = cv2.bilateralFilter(frame_in, d=5, sigmaColor=35, sigmaSpace=35)
 
     gray_80 = process_frame(frame_in)
+
+    if hist_lut is not None:
+        idx = np.clip(np.rint(gray_80), 0, 255).astype(np.uint8)
+        gray_80 = hist_lut[idx].astype(np.float32)
 
     if len(frame_stack) == 0:
         for _ in range(frame_stack.maxlen):
@@ -172,7 +176,11 @@ def parse_args():
     parser.add_argument("--rms-path", default="test_env_data/obs_rms.pkl")
     parser.add_argument("--no-rms", action="store_true", help="disable obs_rms normalization")
     parser.add_argument("--denoise", action="store_true", help="apply mild bilateral filter before process_frame")
-
+    parser.add_argument(
+        "--hist-lut",
+        default=None,
+        help="optional path to 256-entry histogram matching LUT .npy (e.g. cam_to_emu_lut.npy)",
+    )
     # --- cue & audio settings (matching human_play.py)
     parser.add_argument(
         "--max-cue-steps",
@@ -212,6 +220,16 @@ def main():
         if not rms_path.exists():
             raise FileNotFoundError(f"obs_rms stats not found: {rms_path} (use --no-rms to skip)")
         obs_rms = load_obs_rms(rms_path)
+
+    hist_lut = None
+    if args.hist_lut:
+        lut_path = resolve_path(args.hist_lut)
+        if not lut_path.exists():
+            raise FileNotFoundError(f"Histogram LUT not found: {lut_path}")
+        hist_lut = np.load(lut_path)
+        if hist_lut.shape != (256,):
+            raise ValueError(f"Expected 256-element LUT, got shape {hist_lut.shape}")
+        print(f"Loaded histogram LUT: {lut_path}")
 
     # ------------------------------------------------------------------- model
     # Number of actions + hidden size are read from the checkpoint, so the same
@@ -284,7 +302,7 @@ def main():
                 # 2) Convert BGR -> RGB like gym and preprocess to (1, 4, 80, 80)
                 nes_rgb = cv2.cvtColor(nes_bgr, cv2.COLOR_BGR2RGB)
                 obs, last_gray_80 = preprocess_obs(
-                    nes_rgb, frame_stack, obs_rms=obs_rms, denoise=args.denoise
+                    nes_rgb, frame_stack, obs_rms=obs_rms, denoise=args.denoise, hist_lut=hist_lut
                 )
                 obs_tensor = torch.from_numpy(obs)
                 if args.gpu_id >= 0:

@@ -1,4 +1,8 @@
 import cv2, numpy as np
+import os
+import sys
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from environment import process_frame
 
 SOURCE = 0 # 0 = first camera; or a URL like "http://192.168.1.20:8080/video" for a phone app
 W, H = 256, 240
@@ -75,3 +79,44 @@ cv2.imshow("flattened (should look like an emulator frame)",
            cv2.resize(flat, (W * 3, H * 3), interpolation=cv2.INTER_NEAREST))
 cv2.waitKey(0)
 cv2.destroyAllWindows()
+
+def build_hist_lut(source_gray_u8, reference_gray_u8):
+    """Builds a 256-entry uint8 lookup table to match source histogram to reference."""
+    src_hist, _ = np.histogram(source_gray_u8.flatten(), 256, [0, 256])
+    ref_hist, _ = np.histogram(reference_gray_u8.flatten(), 256, [0, 256])
+
+    src_cdf = src_hist.cumsum() / src_hist.sum()
+    ref_cdf = ref_hist.cumsum() / ref_hist.sum()
+
+    return np.interp(src_cdf, ref_cdf, np.arange(256)).astype(np.uint8)
+
+# 5) Build and save histogram matching LUT (requires emu.png captured from the same scene)
+emu_path = "emu.png"
+if os.path.exists(emu_path):
+    emu = cv2.imread(emu_path)
+
+    cam_80 = process_frame(cv2.cvtColor(flat, cv2.COLOR_BGR2RGB))
+    emu_80 = process_frame(cv2.cvtColor(emu, cv2.COLOR_BGR2RGB))
+
+    # Support both [0, 1] and [0, 255] outputs from process_frame
+    scale = 255.0 if emu_80.max() <= 1.0 else 1.0
+    cam_u8 = np.clip(np.rint(cam_80 * scale), 0, 255).astype(np.uint8)
+    emu_u8 = np.clip(np.rint(emu_80 * scale), 0, 255).astype(np.uint8)
+
+    lut = build_hist_lut(cam_u8, emu_u8)
+    np.save("cam_to_emu_lut.npy", lut)
+
+    mae_before = np.abs(emu_u8.astype(np.float32) - cam_u8.astype(np.float32)).mean()
+    mae_after = np.abs(emu_u8.astype(np.float32) - lut[cam_u8].astype(np.float32)).mean()
+    print(f"Saved cam_to_emu_lut.npy (80x80 MAE: {mae_before:.2f} -> {mae_after:.2f})")
+
+    # Visual verification: [Emulator | Raw Camera | LUT Matched Camera]
+    preview_lut = np.hstack([emu_u8, cam_u8, lut[cam_u8]])
+    cv2.imshow(
+        "LUT Check: Emulator | Raw Cam | Matched Cam",
+        cv2.resize(preview_lut, (240 * 3, 240), interpolation=cv2.INTER_NEAREST),
+    )
+    cv2.waitKey(0)
+    cv2.destroyAllWindows()
+else:
+    print(f"Skipped LUT generation: '{emu_path}' not found in current directory.")
