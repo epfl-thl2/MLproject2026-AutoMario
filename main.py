@@ -176,6 +176,36 @@ parser.add_argument(
     action="store_true",
     help="enable camera domain randomization (brightness, contrast, gamma, blur, noise) during training",
 )
+parser.add_argument(
+    "--early-stop-patience",
+    type=int,
+    default=60,
+    help="stop if rolling mean reward does not improve for N evals (0 disables, default: 60)",
+)
+parser.add_argument(
+    "--early-stop-min-delta",
+    type=float,
+    default=25.0,
+    help="minimum rolling mean reward improvement to reset patience (default: 25.0)",
+)
+parser.add_argument(
+    "--early-stop-window",
+    type=int,
+    default=20,
+    help="number of eval episodes for rolling mean reward (default: 20)",
+)
+parser.add_argument(
+    "--max-train-hours",
+    type=float,
+    default=0.0,
+    help="maximum training duration in hours (0 disables, default: 0.0)",
+)
+parser.add_argument(
+    "--eval-interval",
+    type=int,
+    default=60,
+    help="seconds to wait between test evaluations (default: 60)",
+)
 
 
 # Based on
@@ -186,6 +216,8 @@ parser.add_argument(
 
 if __name__ == "__main__":
     args = parser.parse_args()
+    os.makedirs(args.save_model_dir, exist_ok=True)
+    os.makedirs(args.log_dir, exist_ok=True)
     if args.stages is not None:
         args.stages = [
             s.strip() for item in args.stages for s in item.split(",") if s.strip()
@@ -221,13 +253,16 @@ if __name__ == "__main__":
         optimizer = None
 
     processes = []
+    stop_event = mp.Event()
 
-    p = mp.Process(target=test, args=(args, shared_model))
+    p = mp.Process(target=test, args=(args, shared_model, stop_event))
     p.start()
     processes.append(p)
     time.sleep(0.001)
     for rank in range(0, args.workers):
-        p = mp.Process(target=train, args=(rank, args, shared_model, optimizer))
+        p = mp.Process(
+            target=train, args=(rank, args, shared_model, optimizer, stop_event)
+        )
         p.start()
         processes.append(p)
         time.sleep(0.001)

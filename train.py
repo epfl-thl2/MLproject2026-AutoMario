@@ -16,7 +16,7 @@ import time
 import copy
 
 
-def train(rank, args, shared_model, optimizer):
+def train(rank, args, shared_model, optimizer, stop_event=None):
     ptitle(f"Train Agent: {rank}")
     gpu_id = args.gpu_ids[rank % len(args.gpu_ids)]
     torch.manual_seed(args.seed + rank)
@@ -61,7 +61,7 @@ def train(rank, args, shared_model, optimizer):
         player.env.load("test_env_data")
         player.env.set_training_off()
     try:
-        while 1:
+        while stop_event is None or not stop_event.is_set():
             if gpu_id >= 0:
                 with torch.cuda.device(gpu_id):
                     player.model.load_state_dict(shared_model.state_dict())
@@ -79,9 +79,13 @@ def train(rank, args, shared_model, optimizer):
                 player.cx = player.cx.data
                 player.hx = player.hx.data
             for step in range(args.num_steps):
+                if stop_event is not None and stop_event.is_set():
+                    break
                 player.action_train()
                 if player.done:
                     break
+            if len(player.rewards) == 0:
+                break
             if player.done:
                 state = player.env.reset()
                 if args.load_rms_stats:
