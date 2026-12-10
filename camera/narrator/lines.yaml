@@ -1,0 +1,262 @@
+# Narrator line bank.  Edit freely, then re-render:   python tools/render_lines.py
+#
+# Per event:
+#   priority   3 = resets / level clear (may start whenever the jump tone is off)
+#              2 = progress highlights, 1 = colour, 0 = filler (only in calm moments)
+#   expiry_s   drop the line if it couldn't start within this many seconds (stale = confusing)
+#   cooldown_s minimum time before this event may speak again
+#   chance     probability the event speaks at all (scaled by --chatty)
+#   weight     filler only: how often this filler kind is picked
+#   group      events in the same group share their cooldown (the death lines: one per ~8 s)
+#   slots      lines containing {n} are rendered once per value; the matching one is played
+#   lines      plain text, or {text: ..., slot: ...} for a context-specific variant
+#
+# Keep lines SHORT (under ~2 s) for anything that happens during play.
+
+settings:
+  say_voice: Daniel   # macOS voice for the placeholder (`say -v '?'` lists them)
+  say_rate: 200       # words per minute
+
+events:
+  # ------------------------------------------------------------ resets
+  session_start:
+    priority: 3
+    expiry_s: 5
+    lines:
+      - "Welcome, everybody! Mario steps up to the starting line!"
+      - "And we're live! Mario is ready to go!"
+      - "Good evening, and welcome to the Mushroom Kingdom!"
+
+  level_clear:
+    priority: 3
+    expiry_s: 5
+    lines:
+      - "He's done it! What a run!"
+      - "Flag reached! The crowd goes wild!"
+      - "Level complete! Absolutely magnificent!"
+      - "Down comes the flag! Take a bow!"
+
+  quick_death:
+    priority: 3
+    expiry_s: 4
+    group: death
+    cooldown_s: 8
+    lines:
+      - "Ouch! That was quick!"
+      - "Oh no, barely out of the gate!"
+      - "Well, that was a short one. Deep breath!"
+
+  near_miss:
+    priority: 3
+    expiry_s: 4
+    group: death
+    cooldown_s: 8
+    lines:
+      - "Ooh, so close!"
+      - "Argh, just a hair too late!"
+      - "Oh, that one was right on the edge!"
+
+  same_spot:
+    priority: 3
+    expiry_s: 4
+    group: death
+    cooldown_s: 8
+    lines:
+      - "That spot again! It's got Mario's number."
+      - "Same place again! We'll get it next time."
+      - "Right there again! A real troublemaker, that one."
+
+  attempt:
+    priority: 3
+    expiry_s: 4
+    slots: [3, 5, 10, 15, 20, 25, 30, 40, 50]
+    lines:
+      - "Attempt number {n}. Never give up!"
+      - "Here comes attempt {n}! Persistence!"
+
+  death:
+    priority: 3
+    expiry_s: 4
+    group: death
+    cooldown_s: 8
+    lines:
+      - "Down he goes! Shake it off."
+      - "Oh no! Let's go again."
+      - "A tumble! But Mario's back on his feet."
+      - "That's a life gone. Back to the start!"
+
+  retry:   # level length unknown: can't tell a death from a clear, so stay neutral
+    priority: 3
+    expiry_s: 4
+    group: death
+    cooldown_s: 8
+    lines:
+      - "And we're back at the start!"
+      - "Here we go again!"
+      - "Reset! Fresh start, fresh chances."
+
+  # ------------------------------------------------------------ progress
+  new_best:
+    priority: 2
+    expiry_s: 3
+    lines:
+      - "Further than ever before!"
+      - "New personal best! Keep going!"
+      - "Uncharted territory! Never been this far!"
+
+  danger_spot:
+    priority: 2
+    expiry_s: 1
+    lines:
+      - "Careful, tricky spot ahead!"
+      - "Watch out, this is where it got us!"
+      - "Here comes the tough part!"
+
+  past_spot:
+    priority: 2
+    expiry_s: 3
+    lines:
+      - "Past the trouble spot! Brilliant!"
+      - "Made it through! The nasty part is behind us!"
+
+  halfway:
+    priority: 2
+    expiry_s: 3
+    chance: 0.7
+    lines:
+      - "Halfway there!"
+      - "We're at the halfway mark!"
+      - "Half the level done. Looking good!"
+
+  almost_there:
+    priority: 2
+    expiry_s: 3
+    lines:
+      - "The flag is in sight!"
+      - "Almost there! Keep it together!"
+      - "Just a little bit further!"
+
+  ahead_of_pace:
+    priority: 2
+    expiry_s: 3
+    cooldown_s: 30
+    lines:
+      - "Ahead of the record pace!"
+      - "This is faster than the best run!"
+
+  # ------------------------------------------------------------ jumps
+  jump_streak:
+    priority: 2
+    expiry_s: 2
+    cooldown_s: 25
+    slots: [5, 10, 15, 20, 30, 40, 50]
+    lines:
+      - "{n} jumps in a row!"
+      - "That's {n} clean jumps! Unstoppable!"
+
+  big_jump:
+    priority: 2
+    expiry_s: 2
+    cooldown_s: 20
+    chance: 0.6
+    lines:
+      - "What a leap!"
+      - "Big air!"
+      - "Sky high! Beautiful!"
+
+  busy_survived:
+    priority: 1
+    expiry_s: 2.5
+    cooldown_s: 30
+    lines:
+      - "Phew! Through the gauntlet!"
+      - "That was a busy stretch. Nicely done!"
+
+  # ------------------------------------------------------------ colour
+  stuck:
+    priority: 1
+    expiry_s: 3
+    cooldown_s: 20
+    lines:
+      - {text: "Whenever you're ready, Mario!", slot: start}
+      - {text: "The crowd is waiting. Let's go!", slot: start}
+      - "Taking in the view?"
+      - "Hmm, something's blocking the way."
+      - "Mario's thinking it over."
+
+  on_a_roll:
+    priority: 1
+    expiry_s: 2.5
+    cooldown_s: 40
+    lines:
+      - "He's flying!"
+      - "Look at him go!"
+      - "Full speed ahead!"
+
+  underground:
+    priority: 2
+    expiry_s: 3
+    cooldown_s: 10
+    lines:
+      - "Going underground!"
+      - "Down into the darkness!"
+
+  outside:
+    priority: 2
+    expiry_s: 3
+    cooldown_s: 10
+    lines:
+      - "Back into the sunshine!"
+      - "Fresh air at last!"
+
+  points:
+    priority: 1
+    expiry_s: 1.5
+    cooldown_s: 30
+    chance: 0.35
+    lines:
+      - "Ka-ching!"
+      - "Points on the board!"
+
+  # ------------------------------------------------------------ filler (any calm moment)
+  filler_hype:
+    priority: 0
+    expiry_s: 3
+    weight: 3
+    lines:
+      - "What a day for a run!"
+      - "The crowd is on its feet!"
+      - "Mario's looking sharp today."
+      - "You can feel the excitement in here!"
+      - "What a performance today!"
+      - "Nobody runs like Mario!"
+
+  filler_encourage:
+    priority: 0
+    expiry_s: 3
+    weight: 2
+    lines:
+      - "Nice and steady."
+      - "You've got this!"
+      - "Keep that rhythm going!"
+      - "Trust the beeps!"
+      - "Stay calm and keep running."
+
+  filler_attempt:
+    priority: 0
+    expiry_s: 3
+    cooldown_s: 60
+    slots: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 25, 30]
+    lines:
+      - "Attempt {n}, and still smiling!"
+      - "{n} attempts in. What determination!"
+
+  filler_trivia:   # double-check any fact you add here
+    priority: 0
+    expiry_s: 3
+    cooldown_s: 90
+    lines:
+      - "Fun fact: Super Mario Bros first came out in 1985!"
+      - "Fun fact: before he was called Mario, he was known as Jumpman!"
+      - "Fun fact: in Japan, Goombas are named after chestnuts!"
+      - "Fun fact: the famous theme music was composed by Koji Kondo!"

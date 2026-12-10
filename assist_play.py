@@ -10,6 +10,10 @@ RAM is read ONLY to gate the cues: a NEW tone may start only when Mario is on th
 ground (--gate ground), or already falling back down (--gate falling). A tone that
 started on the ground keeps playing in the air for as long as the model wants A held.
 
+A narrator (camera/narrator/, see its README) comments in the other ear: jump tone LEFT,
+voice RIGHT by default. It only uses the screen + model outputs, like the camera version.
+Render its clips once with:  python tools/render_lines.py
+
 Controls (click the game window first):
     Arrows = move / duck    Z or SPACE = A (jump)    X = B (run / fireball)
     P = pause               ESC = quit
@@ -24,6 +28,7 @@ from __future__ import division
 import argparse
 import os
 import pickle
+import re
 import sys
 import time
 from collections import deque
@@ -39,6 +44,9 @@ pygame.mixer.pre_init(44100, -16, 2, 256)
 
 from environment import NoopResetEnv, NormalizedEnv, RunningMeanStd, mario_env  # noqa: E402
 from camera.model_loader import load_policy  # noqa: E402
+from camera.narrator import Narrator, SignalLogger, add_narrator_args  # noqa: E402
+from camera.narrator.audio import pan_sound  # noqa: E402
+from camera.narrator.logger import resolve_log_path  # noqa: E402
 from nes_py.wrappers import JoypadSpace  # noqa: E402
 
 gym.logger.set_level(40)
@@ -80,7 +88,16 @@ def parse_args():
     p.add_argument("--fps", type=int, default=60, help="emulator frames per second (60 = real speed)")
     p.add_argument("--scale", type=int, default=3, help="window size multiplier")
     p.add_argument("--log", action="store_true", help="print every cue start/stop/block")
+    p.add_argument(
+        "--log-csv",
+        nargs="?",
+        const="auto",
+        default=None,
+        help="write per-step narrator signals + RAM ground truth to a CSV; "
+        "without a path -> logs/emu_signals_<time>.csv",
+    )
     p.add_argument("--max-steps", type=int, default=0, help=argparse.SUPPRESS)  # for quick tests
+    add_narrator_args(p)
     return p.parse_args()
 
 
@@ -155,6 +172,16 @@ def main():
     def init_hidden():
         return torch.zeros(1, hidden_size), torch.zeros(1, hidden_size)
 
+    # ------------------------------------------------------------- narrator
+    # Signals use only what a camera would see (screen + model outputs). RAM goes into
+    # the log as truth_* columns, purely to check those signals against reality.
+    m = re.search(r"SuperMarioBros-(\d-\d)", args.env)
+    narrator = Narrator.from_args(args, actions, level=m.group(1) if m else None)
+    log_path = resolve_log_path(args.log_csv, "emu_signals")
+    sig_log = SignalLogger(log_path) if log_path else None
+    if sig_log:
+        print(f"Logging signals to {log_path}")
+
     # --------------------------------------------------------------- pygame
     pygame.init()
     h, w = base.screen.shape[:2]
@@ -167,14 +194,14 @@ def main():
     try:
         if not pygame.mixer.get_init():
             pygame.mixer.init()
-        snd_hold = make_tone(0.1, JUMP_HZ, args.volume)
+        snd_hold = pan_sound(make_tone(0.1, JUMP_HZ, args.volume), args.guide_ear)
         ch_cue = pygame.mixer.Channel(0)
     except pygame.error as e:
         print(f"WARNING: no audio ({e}) - cues will only show on screen")
         snd_hold = ch_cue = None
 
     hud = {"model": "-", "cue": False, "mario": "-", "onsets": 0, "blocked": 0}
-    state = {"running": True, "paused": False, "auto_byte": 0}
+    state = {"running": True, "paused": False, "auto_byte": 0, "last_byte": 0}
 
     raw_step = base.step
 
@@ -211,6 +238,7 @@ def main():
             clock.tick(30)
             handle_events()
         byte = state["auto_byte"] if args.autoplay else keyboard_byte()
+        state["last_byte"] = byte
         result = raw_step(byte)
         draw()
         clock.tick(args.fps)
@@ -241,7 +269,7 @@ def main():
     try:
         while state["running"]:
             with torch.no_grad():
-                _, logit, hx, cx = model(torch.from_numpy(np.asarray(obs, dtype=np.float32)), hx, cx)
+                value, logit, hx, cx = model(torch.from_numpy(np.asarray(obs, dtype=np.float32)), hx, cx)
             a = int(logit.argmax(1).item())
             advise_jump = "A" in actions[a]
             hud["model"] = "+".join(actions[a])
@@ -285,6 +313,9 @@ def main():
                         print(f"step {steps:5d}  tone stop   (held {cue_steps} steps, {why})")
             hud["cue"] = cue_active
 
+            # narrator: sees only the screen + model outputs + the cue (no RAM)
+            nout = narrator.step(base.screen, value, logit, cue_active)
+
             # autoplay: execute the model's own action, optionally delayed like HumanNoise
             if args.autoplay:
                 delay_queue.append(action_bytes[a])
@@ -292,6 +323,25 @@ def main():
 
             obs, _, done, info = env.step(0)  # buttons are injected per frame in frame_step
             steps += 1
+            if sig_log is not None:
+                sig_log.write({
+                    "step": steps,
+                    "action": a,
+                    "advise_jump": advise_jump,
+                    "cue_active": cue_active,
+                    **narrator.log_fields(nout),
+                    # ---- ground truth (RAM / env info), NOT available with a camera
+                    "truth_on_ground": on_ground,
+                    "truth_float_state": float_state,
+                    "truth_x": int(info.get("x_pos", 0)),
+                    "truth_world": int(info.get("world", 0)),
+                    "truth_stage": int(info.get("stage", 0)),
+                    "truth_life": int(info.get("life", 0)),
+                    "truth_done": bool(done),
+                    "truth_flag": bool(info.get("flag_get", False)),
+                    "truth_dead": bool(done and not info.get("flag_get", False)),
+                    "player_a": bool(state["last_byte"] & JoypadSpace._button_map["A"]),
+                })
             max_x = max(max_x, int(info.get("x_pos", 0)))
             if args.max_steps and steps >= args.max_steps:
                 break
@@ -303,12 +353,16 @@ def main():
                     deaths += 1
                 obs = env.reset()
                 hx, cx = init_hidden()
+                # NOTE: the narrator is NOT told about `done` on purpose - a camera can't
+                # see it, so the narrator must detect level resets from the picture itself.
                 delay_queue.clear()
                 stop_cue()
                 wait_release = blocked_run = False
     except KeyboardInterrupt:
         pass
     finally:
+        if sig_log is not None:
+            sig_log.close()
         dur = time.monotonic() - t0
         print(
             f"\n{steps} agent steps in {dur:.0f}s  |  tones played: {hud['onsets']}  |  "

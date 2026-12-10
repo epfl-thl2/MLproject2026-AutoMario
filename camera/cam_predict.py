@@ -3,8 +3,15 @@ Camera-based Mario jump assist: reads live camera frames, warps & preprocesses t
 into MarioNET's exact input format, and plays a continuous hold tone while the agent
 advises holding jump ('A'), matching human_play.py without emulator access.
 
+A narrator comments on the game in the other ear (see camera/narrator/; clips are made
+with tools/render_lines.py). By default the jump tone is in the LEFT ear and the voice in
+the RIGHT ear (--guide-ear / --voice-ear). Level resets are detected by comparing frames
+with the level's START frame, which is taken from the first camera frame: start the script
+while the level start is on screen, or press S when it is.
+
 Controls (click the OpenCV window first):
     Q or ESC = quit     R = reset LSTM hidden state & frame stack
+    S = use the current frame as the level start frame (narrator reset detection)
 """
 from __future__ import division
 
@@ -33,6 +40,9 @@ if str(ROOT_DIR) not in sys.path:
 
 from environment import RunningMeanStd, process_frame  # noqa: E402
 from camera.model_loader import load_policy  # noqa: E402
+from camera.narrator import Narrator, SignalLogger, add_narrator_args  # noqa: E402
+from camera.narrator.audio import pan_sound  # noqa: E402
+from camera.narrator.logger import resolve_log_path  # noqa: E402
 
 
 JUMP_HZ = 700
@@ -108,8 +118,8 @@ def preprocess_obs(nes_rgb, frame_stack, obs_rms=None, denoise=False, hist_lut=N
 
 @torch.no_grad()
 def policy(model, obs_tensor, hx, cx):
-    _, logit, hx, cx = model(obs_tensor, hx, cx)
-    return int(logit.argmax(1).item()), hx, cx
+    value, logit, hx, cx = model(obs_tensor, hx, cx)
+    return int(logit.argmax(1).item()), value, logit, hx, cx
 
 
 def init_hidden(hidden_size, gpu_id):
@@ -196,6 +206,16 @@ def parse_args():
     )
     parser.add_argument("--no-display", action="store_true", help="run headless without OpenCV preview")
     parser.add_argument("--log", action="store_true", help="print live cue events")
+    # --- narrator signals (phase 1: logging only)
+    parser.add_argument(
+        "--log-csv",
+        nargs="?",
+        const="auto",
+        default=None,
+        help="write per-step signals (value, p_jump, brightness, scroll, ...) to a CSV; "
+        "without a path -> logs/cam_signals_<time>.csv",
+    )
+    add_narrator_args(parser)
     return parser.parse_args()
 
 
@@ -238,11 +258,18 @@ def main():
 
     hx, cx = init_hidden(hidden_size, args.gpu_id)
 
+    # ---------------------------------------------------------------- narrator
+    narrator = Narrator.from_args(args, actions)
+    log_path = resolve_log_path(args.log_csv, "cam_signals")
+    sig_log = SignalLogger(log_path) if log_path else None
+    if sig_log:
+        print(f"Logging signals to {log_path}")
+
     # ------------------------------------------------------------------ sounds
     #pygame.mixer.pre_init(44100, -16, 2, args.audio_buffer)
     #pygame.init()
     mix_freq, _, mix_ch = pygame.mixer.get_init()
-    snd_hold = make_tone(mix_freq, mix_ch, 0.1, JUMP_HZ, fade_ms=0)
+    snd_hold = pan_sound(make_tone(mix_freq, mix_ch, 0.1, JUMP_HZ, fade_ms=0), args.guide_ear)
     ch_cue = pygame.mixer.Channel(0)
 
     # ------------------------------------------------------------------ camera
@@ -268,6 +295,7 @@ def main():
     wait_release = False
 
     advised_action = 0
+    last_said = ""
     last_gray_80 = np.zeros((80, 80), dtype=np.float32)
     last_time = time.monotonic()
     fps = 0.0
@@ -309,7 +337,7 @@ def main():
                     obs_tensor = obs_tensor.cuda(args.gpu_id)
 
                 # 3) Query agent directly on the current camera observation
-                advised_action, hx, cx = policy(model, obs_tensor, hx, cx)
+                advised_action, value, logit, hx, cx = policy(model, obs_tensor, hx, cx)
                 advise_jump = has_a(actions, advised_action)
 
                 if not advise_jump:
@@ -333,6 +361,20 @@ def main():
                             reason = "timeout" if advise_jump else "release"
                             print(f"CUE STOP  at step={step_count} (held {cue_steps} steps, {reason})", flush=True)
 
+                # 5) Narrator: events + commentary in the other ear (never starts over a cue)
+                nout = narrator.step(nes_rgb, value, logit, cue_active)
+                if nout["said"]:
+                    last_said = nout["said"]["text"]
+
+                if sig_log is not None:
+                    sig_log.write({
+                        "step": step_count,
+                        "action": advised_action,
+                        "advise_jump": advise_jump,
+                        "cue_active": cue_active,
+                        **narrator.log_fields(nout),
+                    })
+
                 now = time.monotonic()
                 dt = now - last_time
                 if dt > 0:
@@ -341,6 +383,8 @@ def main():
 
             if not args.no_display:
                 preview = build_preview(nes_bgr, last_gray_80, actions, advised_action, cue_active, fps, cam_fps)
+                if last_said:
+                    cv2.putText(preview, last_said[:34], (522, 415), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (120, 200, 255), 1)
                 cv2.imshow("Mario Camera - live cues (Q/ESC to quit)", preview)
                 key = cv2.waitKey(1) & 0xFF
                 if key in (ord("q"), 27):
@@ -348,16 +392,22 @@ def main():
                 if key == ord("r"):
                     hx, cx = init_hidden(hidden_size, args.gpu_id)
                     frame_stack.clear()
+                    narrator.tracker.reset()
                     pygame.mixer.stop()
                     cue_active = False
                     cue_steps = 0
                     wait_release = False
                     if args.log:
                         print("RESET LSTM state and frame stack", flush=True)
+                if key == ord("s"):
+                    narrator.set_reference(cv2.cvtColor(nes_bgr, cv2.COLOR_BGR2RGB))
+                    print("Level start frame set (narrator reset detection)", flush=True)
 
     except KeyboardInterrupt:
         pass
     finally:
+        if sig_log is not None:
+            sig_log.close()
         pygame.mixer.stop()
         pygame.mixer.quit()
         cap.release()
