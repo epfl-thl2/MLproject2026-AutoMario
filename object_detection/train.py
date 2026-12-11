@@ -6,15 +6,16 @@ import torch.nn as nn
 from torch.utils.data import DataLoader
 from torchvision.datasets import ImageFolder
 
-ROOT = Path(__file__).resolve().parent
-sys.path.insert(0, str(ROOT))
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
-from augmentation import train_tf, val_tf
-from load_arch import ObstacleMobileNet
+from object_detection.augmentation import train_tf, val_tf
+from object_detection.load_arch import ObstacleMobileNet
 
 # --- Config ---
-DATA_DIR = Path("dataset_obstacles")  # expects train/{none,goomba,hole,pipe} & val/...
-SAVE_PATH = ROOT.parent / "trained_models" / "obst_detection" /"obstacle_mobilenet.pt"
+DATA_DIR = ROOT / "dataset_obstacles"  # expects train/{none,goomba,hole,pipe} & val/...
+SAVE_PATH = ROOT / "trained_models" / "obst_detection" / "obstacle_mobilenet.pt"
 BATCH_SIZE = 64
 WARMUP_EPOCHS = 3
 FINETUNE_EPOCHS = 10

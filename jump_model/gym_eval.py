@@ -3,12 +3,19 @@ import os
 
 os.environ["OMP_NUM_THREADS"] = "1"
 import argparse
+import sys
+from pathlib import Path
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
 import torch
 from torch.autograd import Variable
-from environment import mario_env
-from utils import read_config, setup_logger
-from model import MarioNET
-from player_util import Agent
+from jump_model.environment import mario_env
+from jump_model.utils import read_config, setup_logger
+from jump_model.model import MarioNET
+from jump_model.player_util import Agent
 import gym
 import logging
 import time

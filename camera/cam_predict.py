@@ -10,7 +10,6 @@ from __future__ import division
 
 import argparse
 import os
-import pickle
 import sys
 import time
 from collections import deque
@@ -31,7 +30,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from environment import RunningMeanStd, process_frame  # noqa: E402
+from jump_model.environment import load_obs_rms, process_frame  # noqa: E402
 from camera.model_loader import load_policy  # noqa: E402
 
 
@@ -47,13 +46,6 @@ def resolve_path(path_str):
     if root_candidate.exists():
         return root_candidate
     return path
-
-
-def load_obs_rms(rms_path):
-    """Load saved RunningMeanStd stats from test_env_data/obs_rms.pkl."""
-    _ = RunningMeanStd  # Keep environment.RunningMeanStd referenced for pickle.
-    with open(rms_path, "rb") as f:
-        return pickle.load(f)
 
 
 def has_a(actions, action_id):
@@ -84,6 +76,7 @@ def preprocess_obs(nes_rgb, frame_stack, obs_rms=None, denoise=False, emu_stats=
 
     gray_80 = process_frame(frame_in)
 
+    ## TODO: remove this, maybe no need later
     if emu_stats is not None:
         target_mean, target_std = emu_stats[0], emu_stats[1]
         gray_80 = (gray_80 - gray_80.mean()) * (target_std / (gray_80.std() + 1e-6)) + target_mean
@@ -222,6 +215,7 @@ def main():
             raise FileNotFoundError(f"obs_rms stats not found: {rms_path} (use --no-rms to skip)")
         obs_rms = load_obs_rms(rms_path)
 
+    ## TODO: remove this, maybe no need later
     emu_stats = None
     if args.emu_stats:
         stats_path = resolve_path(args.emu_stats)

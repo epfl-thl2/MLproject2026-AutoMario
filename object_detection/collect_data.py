@@ -11,7 +11,6 @@ Run from repo root:
     python object_detection_model/collect_data.py
 """
 
-import pickle
 import random
 import shutil
 import sys
@@ -29,7 +28,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from camera.model_loader import load_policy  # noqa: E402
-from environment import RunningMeanStd, process_frame  # noqa: E402
+from jump_model.environment import load_obs_rms, process_frame  # noqa: E402
 
 # --- Config ---
 ENV_ID = "SuperMarioBros-1-1-v0"
@@ -106,8 +105,7 @@ def make_obs(rgb_frame, stack, obs_rms):
 
 
 def main():
-    _ = RunningMeanStd  # Needed for unpickling obs_rms.pkl
-    obs_rms = pickle.load(open(RMS_PATH, "rb")) if RMS_PATH.exists() else None
+    obs_rms = load_obs_rms(RMS_PATH) if RMS_PATH.exists() else None
     model, actions, hidden_size = load_policy(MODEL_PATH, gpu_id=-1)
 
     env = JoypadSpace(gym_super_mario_bros.make(ENV_ID), actions)

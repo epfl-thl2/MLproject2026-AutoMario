@@ -23,7 +23,6 @@ from __future__ import division
 
 import argparse
 import os
-import pickle
 import sys
 import time
 from collections import deque
@@ -37,7 +36,13 @@ import torch
 
 pygame.mixer.pre_init(44100, -16, 2, 256)
 
-from environment import NoopResetEnv, NormalizedEnv, RunningMeanStd, mario_env  # noqa: E402
+from jump_model.environment import (  # noqa: E402
+    NoopResetEnv,
+    NormalizedEnv,
+    RunningMeanStd,
+    load_obs_rms,
+    mario_env,
+)
 from camera.model_loader import load_policy  # noqa: E402
 from nes_py.wrappers import JoypadSpace  # noqa: E402
 
@@ -143,9 +148,7 @@ def main():
     if args.no_rms:
         norm.obs_rms = RunningMeanStd(shape=())  # mean 0, var 1 -> raw pixels
     else:
-        _ = RunningMeanStd  # referenced so pickle can find the class
-        with open(args.rms_path, "rb") as f:
-            norm.obs_rms = pickle.load(f)
+        norm.obs_rms = load_obs_rms(args.rms_path)
     norm.set_training_off()
 
     # ---------------------------------------------------------------- model

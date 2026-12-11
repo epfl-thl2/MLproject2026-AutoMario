@@ -3,7 +3,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from torch.autograd import Variable
-from utils import norm_col_init, weights_init
+from jump_model.utils import norm_col_init, weights_init
 import torch.autograd.profiler as profiler
 from torch.nn.functional import normalize
 import math
