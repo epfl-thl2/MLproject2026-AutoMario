@@ -3,9 +3,10 @@ import torch.nn as nn
 from torchvision.models import mobilenet_v3_small, MobileNet_V3_Small_Weights
 
 class ObstacleMobileNet(nn.Module):
-    def __init__(self, num_classes=4):
+    def __init__(self, num_classes=4, pretrained=True):
         super().__init__()
-        base = mobilenet_v3_small(weights=MobileNet_V3_Small_Weights.DEFAULT)
+        weights = MobileNet_V3_Small_Weights.DEFAULT if pretrained else None
+        base = mobilenet_v3_small(weights=weights)
         self.features = base.features  # pretrained ImageNet backbone (out: 576 ch)
 
         # Reduce channels first (576 -> 64), keep 2x4 spatial layout -> tiny head!

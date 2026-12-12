@@ -1,16 +1,17 @@
 """
-Auto-generate labeled World 1-1 obstacle frames (none / goomba / hole / pipe)
-using NES RAM from gym-super-mario-bros, saved into ImageFolder format:
+Auto-generate labeled World 1-1 frames using NES RAM from gym-super-mario-bros,
+saved into ImageFolder format.
 
-    dataset_obstacles/
-      train/  goomba/  hole/  none/  pipe/
-      val/    goomba/  hole/  none/  pipe/
-      debug_preview/  (sample frames with labels drawn so you can verify!)
+Tasks:
+    --task obstacles (default): none / goomba / hole / pipe -> dataset_obstacles/
+    --task ground             : in_air / on_ground          -> dataset_ground/
 
 Run from repo root:
-    python object_detection_model/collect_data.py
+    python object_detection/collect_data.py --task ground
+    python object_detection/collect_data.py --task obstacles
 """
 
+import argparse
 import random
 import shutil
 import sys
@@ -32,9 +33,26 @@ from jump_model.environment import load_obs_rms, process_frame  # noqa: E402
 
 # --- Config ---
 ENV_ID = "SuperMarioBros-1-1-v0"
-MODEL_PATH = ROOT / "trained_models" / "original" / "SuperMarioBros-v0.dat" 
+DEFAULT_MODELS = (
+    ROOT / "trained_models" / "original_jump_model" / "SuperMarioBros-v0.dat",
+    ROOT / "trained_models" / "original.dat",
+)
 RMS_PATH = ROOT / "test_env_data" / "obs_rms.pkl"
-OUT_DIR = ROOT / "dataset_obstacles"
+
+TASK_DEFAULTS = {
+    "obstacles": {
+        "out_dir": ROOT / "dataset_obstacles",
+        "classes": ["none", "goomba", "hole", "pipe"],
+        "max_train": 1000,
+        "max_val": 250,
+    },
+    "ground": {
+        "out_dir": ROOT / "dataset_ground",
+        "classes": ["in_air", "on_ground"],
+        "max_train": 2000,
+        "max_val": 500,
+    },
+}
 
 SKIP_RATE = 4           # emulator frames per agent step (matches training)
 TRAIN_EPISODES = 40     # episodes 0..39 -> train/
@@ -42,10 +60,27 @@ VAL_EPISODES = 10       # episodes 40..49 -> val/ (separate episodes = no leakag
 EPSILON = 0.05          # 5% random actions on top of probabilistic sampling
 TEMPERATURE = 1.2       # >1.0 makes MarioNET sample more varied natural jumps
 MAX_NOOP_RESET = 30     # random idle frames at episode start to shift enemy cycles
-MAX_PER_CLASS_TRAIN = 1000
-MAX_PER_CLASS_VAL = 250
 LOOKAHEAD_PX = 88       # ~5.5 tiles in front of Mario
 DEBUG_SAMPLES = 8       # labeled preview images per class to visually verify
+
+
+def resolve_default_model():
+    for candidate in DEFAULT_MODELS:
+        if candidate.exists():
+            return candidate
+    return DEFAULT_MODELS[0]
+
+
+def parse_args():
+    p = argparse.ArgumentParser(description="Collect RAM-labeled Mario frames for MobileNetV3")
+    p.add_argument("--task", choices=sorted(TASK_DEFAULTS), default="obstacles")
+    p.add_argument("--model", type=Path, default=None, help="MarioNET weights for rollouts")
+    p.add_argument("--out-dir", type=Path, default=None, help="override output dataset directory")
+    p.add_argument("--train-episodes", type=int, default=TRAIN_EPISODES)
+    p.add_argument("--val-episodes", type=int, default=VAL_EPISODES)
+    p.add_argument("--max-per-class-train", type=int, default=None)
+    p.add_argument("--max-per-class-val", type=int, default=None)
+    return p.parse_args()
 
 
 def get_tile(ram, tile_x: int, row: int) -> int:
@@ -105,31 +140,39 @@ def make_obs(rgb_frame, stack, obs_rms):
 
 
 def main():
+    args = parse_args()
+    cfg = TASK_DEFAULTS[args.task]
+    out_dir = args.out_dir or cfg["out_dir"]
+    classes = cfg["classes"]
+    max_train = args.max_per_class_train or cfg["max_train"]
+    max_val = args.max_per_class_val or cfg["max_val"]
+    model_path = args.model or resolve_default_model()
+
     obs_rms = load_obs_rms(RMS_PATH) if RMS_PATH.exists() else None
-    model, actions, hidden_size = load_policy(MODEL_PATH, gpu_id=-1)
+    model, actions, hidden_size = load_policy(model_path, gpu_id=-1)
 
     env = JoypadSpace(gym_super_mario_bros.make(ENV_ID), actions)
 
     # Clear previous run so old files don't mix into the new dataset
-    if OUT_DIR.exists():
-        shutil.rmtree(OUT_DIR)
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
 
     # Create output folders
-    classes = ["none", "goomba", "hole", "pipe"]
     for split in ("train", "val"):
         for cls in classes:
-            (OUT_DIR / split / cls).mkdir(parents=True, exist_ok=True)
-    debug_dir = OUT_DIR / "debug_preview"
+            (out_dir / split / cls).mkdir(parents=True, exist_ok=True)
+    debug_dir = out_dir / "debug_preview"
     debug_dir.mkdir(parents=True, exist_ok=True)
 
     counts = {"train": Counter(), "val": Counter()}
     debug_saved = Counter()
-    total_episodes = TRAIN_EPISODES + VAL_EPISODES
+    total_episodes = args.train_episodes + args.val_episodes
+    print(f"Collecting task='{args.task}' -> {out_dir} (classes={classes})")
 
     try:
         for ep in range(total_episodes):
-            split = "train" if ep < TRAIN_EPISODES else "val"
-            cap = MAX_PER_CLASS_TRAIN if split == "train" else MAX_PER_CLASS_VAL
+            split = "train" if ep < args.train_episodes else "val"
+            cap = max_train if split == "train" else max_val
 
             frame = env.reset()
             for _ in range(random.randint(0, MAX_NOOP_RESET)):
@@ -138,6 +181,7 @@ def main():
             hx = torch.zeros(1, hidden_size)
             cx = torch.zeros(1, hidden_size)
             step = 0
+            prev_on_ground = None
 
             while True:
                 obs_t = make_obs(frame, stack, obs_rms)
@@ -163,20 +207,34 @@ def main():
 
                 if player_alive and overworld:
                     mario_x = int(ram[0x006D]) * 256 + int(ram[0x0086])
-                    on_ground = ram[0x001D] == 0  # 0 = on ground/surface; != 0 = mid-air
-                    label = detect_obstacle_ahead(ram, mario_x) if on_ground else "none"
+                    float_state = int(ram[0x001D])   # 0=ground, 1=jumping, 2=falling, 3=flagpole
+                    on_ground = float_state == 0
 
-                    # Keep every 'hole' frame (rare on ground), subsample others
-                    if label == "hole":
-                        keep = True
-                    elif label == "none":
-                        keep = step % 4 == 0
+                    if args.task == "obstacles":
+                        label = detect_obstacle_ahead(ram, mario_x) if on_ground else "none"
+                        # Keep every 'hole' frame (rare on ground), subsample others
+                        if label == "hole":
+                            keep = True
+                        elif label == "none":
+                            keep = step % 4 == 0
+                        else:
+                            keep = step % 2 == 0
                     else:
-                        keep = step % 2 == 0
-                    if keep and counts[split][label] < cap:
+                        if float_state not in (0, 1, 2):
+                            prev_on_ground = None
+                            keep = False
+                            label = None
+                        else:
+                            label = "on_ground" if on_ground else "in_air"
+                            # Always keep landing/takeoff transition frames; subsample steady states
+                            is_transition = prev_on_ground is not None and on_ground != prev_on_ground
+                            prev_on_ground = on_ground
+                            keep = is_transition or (step % 2 == 0 if label == "in_air" else step % 3 == 0)
+
+                    if keep and label is not None and counts[split][label] < cap:
                         idx = counts[split][label]
                         bgr = cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
-                        cv2.imwrite(str(OUT_DIR / split / label / f"ep{ep:02d}_{idx:05d}.png"), bgr)
+                        cv2.imwrite(str(out_dir / split / label / f"ep{ep:02d}_{idx:05d}.png"), bgr)
                         counts[split][label] += 1
 
                         # Save a few labeled preview images so you can visually check accuracy

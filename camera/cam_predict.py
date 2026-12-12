@@ -115,7 +115,7 @@ def init_hidden(hidden_size, gpu_id):
     return hx, cx
 
 
-def build_preview(nes_bgr, gray_80, actions, action_id, cue_active, fps, cam_fps):
+def build_preview(nes_bgr, gray_80, actions, action_id, cue_active, fps, cam_fps, ground_info=None):
     nes_big = cv2.resize(nes_bgr, (512, 480), interpolation=cv2.INTER_NEAREST)
     model_vis = cv2.resize(
         np.clip(gray_80, 0, 255).astype(np.uint8),
@@ -132,11 +132,16 @@ def build_preview(nes_bgr, gray_80, actions, action_id, cue_active, fps, cam_fps
     cue_text = "HOLD JUMP (A)" if cue_active else "RELEASE"
     cue_color = (0, 255, 0) if cue_active else (180, 180, 180)
 
-    cv2.putText(canvas, f"Action: {buttons}", (522, 280), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (255, 255, 255), 2)
-    cv2.putText(canvas, f"Cue   : {cue_text}", (522, 320), cv2.FONT_HERSHEY_SIMPLEX, 0.65, cue_color, 2)
-    cv2.putText(canvas, f"Steps/s: {fps:.1f} (target 15)", (522, 360), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1)
-    cv2.putText(canvas, f"Cam fps: {cam_fps:.1f}", (522, 390), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1)
-    cv2.putText(canvas, "Q/ESC: quit  R: reset", (522, 440), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (180, 180, 180), 1)
+    cv2.putText(canvas, f"Action: {buttons}", (522, 275), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (255, 255, 255), 2)
+    cv2.putText(canvas, f"Cue   : {cue_text}", (522, 310), cv2.FONT_HERSHEY_SIMPLEX, 0.65, cue_color, 2)
+    if ground_info is not None:
+        is_ground, p_ground = ground_info
+        g_text = f"Ground: {'YES' if is_ground else 'AIR'} ({p_ground:.2f})"
+        g_color = (0, 220, 255) if is_ground else (120, 160, 255)
+        cv2.putText(canvas, g_text, (522, 345), cv2.FONT_HERSHEY_SIMPLEX, 0.6, g_color, 2)
+    cv2.putText(canvas, f"Steps/s: {fps:.1f} (target 15)", (522, 380), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1)
+    cv2.putText(canvas, f"Cam fps: {cam_fps:.1f}", (522, 410), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1)
+    cv2.putText(canvas, "Q/ESC: quit  R: reset", (522, 450), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (180, 180, 180), 1)
     return canvas
 
 
@@ -188,6 +193,17 @@ def parse_args():
         default=256,
         help="mixer buffer in samples (256 = ~6 ms; use 512 if audio crackles)",
     )
+    parser.add_argument(
+        "--ground-model",
+        default=None,
+        help="optional MobileNetV3 ground detector .pt (gates mid-air starts and stops beep on landing)",
+    )
+    parser.add_argument(
+        "--ground-thresh",
+        type=float,
+        default=0.5,
+        help="probability threshold for classifying Mario as on_ground (default: 0.5)",
+    )
     parser.add_argument("--no-display", action="store_true", help="run headless without OpenCV preview")
     parser.add_argument("--log", action="store_true", help="print live cue events")
     return parser.parse_args()
@@ -233,6 +249,12 @@ def main():
 
     hx, cx = init_hidden(hidden_size, args.gpu_id)
 
+    ground_detector = None
+    if args.ground_model:
+        from object_detection.predictor import GroundDetector
+
+        ground_detector = GroundDetector(resolve_path(args.ground_model), gpu_id=args.gpu_id)
+
     # ------------------------------------------------------------------ sounds
     #pygame.mixer.pre_init(44100, -16, 2, args.audio_buffer)
     #pygame.init()
@@ -260,7 +282,9 @@ def main():
 
     cue_active = False
     cue_steps = 0
+    cue_was_in_air = False
     wait_release = False
+    ground_info = None
 
     advised_action = 0
     last_gray_80 = np.zeros((80, 80), dtype=np.float32)
@@ -307,25 +331,41 @@ def main():
                 advised_action, hx, cx = policy(model, obs_tensor, hx, cx)
                 advise_jump = has_a(actions, advised_action)
 
+                if ground_detector is not None:
+                    on_ground, p_ground = ground_detector.predict(nes_rgb, thresh=args.ground_thresh)
+                    ground_info = (on_ground, p_ground)
+                else:
+                    on_ground = True
+
                 if not advise_jump:
                     wait_release = False
 
                 # 4) Play tone continuously while player should hold jump ('A')
                 if not cue_active:
-                    if advise_jump and not wait_release:
+                    if advise_jump and not wait_release and on_ground:
                         ch_cue.play(snd_hold, loops=-1)
                         cue_active = True
                         cue_steps = 0
+                        cue_was_in_air = False
                         if args.log:
                             print(f"CUE START at step={step_count} action={actions[advised_action]}", flush=True)
                 else:
                     cue_steps += 1
-                    if (not advise_jump) or cue_steps >= args.max_cue_steps:
+                    if ground_detector is not None and not on_ground:
+                        cue_was_in_air = True
+                    landed = ground_detector is not None and cue_was_in_air and on_ground
+                    if (not advise_jump) or landed or cue_steps >= args.max_cue_steps:
                         ch_cue.fadeout(15)
                         cue_active = False
+                        cue_was_in_air = False
                         wait_release = advise_jump
                         if args.log:
-                            reason = "timeout" if advise_jump else "release"
+                            if landed:
+                                reason = "landed"
+                            elif advise_jump:
+                                reason = "timeout"
+                            else:
+                                reason = "release"
                             print(f"CUE STOP  at step={step_count} (held {cue_steps} steps, {reason})", flush=True)
 
                 now = time.monotonic()
@@ -335,7 +375,9 @@ def main():
                 last_time = now
 
             if not args.no_display:
-                preview = build_preview(nes_bgr, last_gray_80, actions, advised_action, cue_active, fps, cam_fps)
+                preview = build_preview(
+                    nes_bgr, last_gray_80, actions, advised_action, cue_active, fps, cam_fps, ground_info=ground_info
+                )
                 cv2.imshow("Mario Camera - live cues (Q/ESC to quit)", preview)
                 key = cv2.waitKey(1) & 0xFF
                 if key in (ord("q"), 27):
@@ -346,6 +388,7 @@ def main():
                     pygame.mixer.stop()
                     cue_active = False
                     cue_steps = 0
+                    cue_was_in_air = False
                     wait_release = False
                     if args.log:
                         print("RESET LSTM state and frame stack", flush=True)
