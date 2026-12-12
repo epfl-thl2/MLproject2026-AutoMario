@@ -13,12 +13,14 @@ the 256x240 NES frame and the model's outputs (critic value + actor logits). No 
     scroll       horizontal background shift since the previous step, in NES pixels
                  (> 0 = screen scrolled right = Mario made progress), via phase correlation
     scroll_conf  phase-correlation peak response, 0-1 (low = unreliable scroll estimate)
-    start_diff   difference to the level's START frame (blurred, small). ~0 right after a
-                 death / level clear in the single-level env -> used to detect resets
+    start_diff   difference between this frame's EDGES and the level start frame's edges
+                 (small image). ~0 right after a death / level clear -> used to detect resets.
+                 Edges, not brightness: a camera filming a screen adds moiré (wavy stripes)
+                 that shifts brightness everywhere but barely creates sharp edges.
     bg_dark      median grey level of the sky band under the HUD: ~140 outside (blue sky),
                  ~0 underground / castle
-    score_change mean change of the white HUD score digits since the previous step
-                 (bricks bumped up into the HUD area in underground levels are ignored)
+    score_change % of HUD score-digit pixels that flipped between white and background
+                 since the previous step (robust to camera noise; bumped bricks are ignored)
 """
 import cv2
 import numpy as np
@@ -26,7 +28,9 @@ import torch
 
 HUD_ROWS = 32  # top of the NES screen: score / coins / world / time, never scrolls
 SCORE_BOX = (22, 32, 22, 72)  # (y0, y1, x0, x1): score digits (every coin also adds to the score)
-HUD_WHITE = 170  # HUD text is white; only changes involving bright pixels count (bumped bricks are not)
+HUD_WHITE = 180  # HUD text is white; only changes involving bright pixels count (bumped bricks are not)
+HUD_FLIP = 50    # ...and only if the pixel changed by more than this (camera noise is smaller)
+EDGE_THR = 80    # gradient strength kept for the start-frame comparison (moiré stays below it)
 SKY_BAND = (40, 120)  # rows used for the background-darkness estimate
 REF_SIZE = (64, 52)   # start-frame comparison is done on a small blurred image (w, h)
 
@@ -51,9 +55,9 @@ class SignalTracker:
 
     # --------------------------------------------------------------- reference
     def _small(self, gray):
-        play = gray[self.hud_rows:]
-        small = cv2.resize(play, REF_SIZE, interpolation=cv2.INTER_AREA).astype(np.float32)
-        return cv2.GaussianBlur(small, (3, 3), 0)
+        play = gray[self.hud_rows:].astype(np.float32)
+        edges = np.hypot(cv2.Sobel(play, cv2.CV_32F, 1, 0), cv2.Sobel(play, cv2.CV_32F, 0, 1))
+        return cv2.resize(np.clip(edges - EDGE_THR, 0, 255), REF_SIZE, interpolation=cv2.INTER_AREA)
 
     def set_reference(self, nes_rgb):
         """Remember this frame as the level's start frame (call while the level is at its start)."""
@@ -97,8 +101,8 @@ class SignalTracker:
             out["motion"] = float(cv2.absdiff(gray, self.prev_gray).mean())
             y0, y1, x0, x1 = SCORE_BOX
             a, b = gray[y0:y1, x0:x1], self.prev_gray[y0:y1, x0:x1]
-            white = (a > HUD_WHITE) | (b > HUD_WHITE)
-            out["score_change"] = float((cv2.absdiff(a, b) * white).mean())
+            flip = (cv2.absdiff(a, b) > HUD_FLIP) & ((a > HUD_WHITE) | (b > HUD_WHITE))
+            out["score_change"] = 100.0 * float(flip.mean())
             # Phase correlation needs texture: skip on (near) flat frames such as black screens.
             if play.std() > 2.0 and self.prev_play.std() > 2.0:
                 if self.window is None or self.window.shape != play.shape:

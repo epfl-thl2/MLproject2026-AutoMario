@@ -4,8 +4,9 @@ import sys
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from environment import process_frame
 
-SOURCE = 0 # 0 = first camera; or a URL like "http://192.168.1.20:8080/video" for a phone app
+SOURCE = 1 # 0 = first camera; or a URL like "http://192.168.1.20:8080/video" for a phone app
 W, H = 256, 240
+WIN_W, WIN_H = 960, 540 # starting window size; the windows can also be dragged to resize
 
 cap = cv2.VideoCapture(SOURCE)
 if not cap.isOpened():
@@ -14,11 +15,14 @@ if not cap.isOpened():
 # 1) Live preview: press SPACE to freeze a frame, Q to quit
 print("Make sure the game is running and the screen is bright. Press SPACE to capture.")
 frame = None
+live = "live (SPACE = capture, Q = quit)"
+cv2.namedWindow(live, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)
+cv2.resizeWindow(live, WIN_W, WIN_H)
 while True:
     ret, img = cap.read()
     if not ret:
         continue
-    cv2.imshow("live (SPACE = capture, Q = quit)", img)
+    cv2.imshow(live, img)
     key = cv2.waitKey(1) & 0xFF
     if key == ord(" "):
         frame = img.copy()
@@ -51,7 +55,8 @@ def on_click(event, x, y, flags, param):
         points.append([x, y])
         redraw()
 
-cv2.namedWindow(win)
+cv2.namedWindow(win, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)
+cv2.resizeWindow(win, WIN_W, WIN_H)
 cv2.setMouseCallback(win, on_click)
 while True:
     cv2.imshow(win, view)

@@ -69,7 +69,32 @@ every reset caught with 0 false resets on 1-1, 1-2 and 4-1, and level clear vs. 
 correct every time. With a real camera, `start_diff` won't reach 0 at a reset (noise), so
 check `reset_match` (3.0) against a camera log.
 
-## Swapping the voice
+## Voices and languages
 
-Lines are rendered offline. For the final voice (e.g. GPT-SoVITS), add a backend to
-`tools/render_lines.py` that writes a wav per line. Nothing else changes.
+Lines are rendered offline into `sounds/narrator/<lang>/<voice>/`. Pick one at launch:
+
+```bash
+python assist_play.py --lang en --voice mario     # one voice
+python assist_play.py --lang en --voice mix       # the whole cast takes turns
+python assist_play.py --lang sv --voice zlatan
+```
+
+* `lines.yaml` is English and `lines_sv.yaml` is Swedish. The Swedish file only holds the
+  texts; timing settings are inherited from `lines.yaml`.
+* `voices.yaml` is the cast per language: reference clip, emotion (`exaggeration`), pacing
+  (`cfg_weight`) and where the reference comes from.
+* Cloning uses **Chatterbox Multilingual** (zero-shot, so no training; English, Swedish and
+  ~20 more languages). Give it its own environment:
+
+```bash
+python -m venv .venv-voice && source .venv-voice/bin/activate
+pip install chatterbox-tts pyyaml yt-dlp "setuptools<81"   # + brew install ffmpeg
+python tools/prepare_voice.py --name mario --url "https://www.youtube.com/watch?v=zTSulr2cDvc" --start 3:33 --end 4:04
+python tools/prepare_voice.py --name vader --url "https://www.youtube.com/watch?v=kTWS2Il8n2Q" --demucs   # pip install demucs
+python tools/render_lines.py --backend chatterbox --lang en --voice all
+```
+
+`prepare_voice.py` writes three 10 s candidates (`ref.wav`, `ref2.wav`, `ref3.wav`, best
+first) to `sounds/voices/<name>/`. Listen to them, and if another one sounds better,
+rename it to `ref.wav`, then re-render that voice (`--voice <name>`). Clips of real people
+or characters are for private fun only; `sounds/` is not in git.

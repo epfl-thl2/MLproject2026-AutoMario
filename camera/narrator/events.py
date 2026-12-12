@@ -36,8 +36,9 @@ STEPS_PER_S = 15.0
 LEVELS_FILE = Path(__file__).with_name("levels.json")
 
 DEFAULTS = dict(
-    reset_match=3.0,        # start_diff below this = the screen shows the level start again
-    reset_far=6.0,          # ...and since the last reset it must have been further away than this
+    reset_match=5.5,        # start_diff (edge difference) below this = the level start again
+                            # (emulator: 0 at a reset; camera with moiré: ~1-4; normal play: 8+)
+    reset_far=8.0,          # ...and since the last reset it must have been further away than this
     reset_drop=2.5,         # ...and it must have dropped by at least max(this, half) in ONE step:
                             # a real reset is a cut; repeating backgrounds only line up gradually
     min_conf=0.2,           # scroll estimates below this phase-correlation response are ignored
@@ -60,7 +61,8 @@ DEFAULTS = dict(
     stuck_s=5.0, stuck_scroll=0.5,
     roll_s=8.0, roll_scroll=9.0,
     dark_level=40.0, dark_hold_s=1.0,
-    score_thresh=1.0, score_debounce_steps=8, score_ignore_after_reset=6,
+    score_thresh=1.0,       # % of score-digit pixels flipped
+    score_debounce_steps=8, score_ignore_after_reset=6,
 )
 
 

@@ -19,20 +19,30 @@ from pathlib import Path
 STEPS_PER_S = 15.0
 
 PRESETS = {
-    "quiet": dict(min_gap_s=8.0, filler_gap_s=45.0, chance=0.6),
-    "normal": dict(min_gap_s=4.0, filler_gap_s=20.0, chance=1.0),
-    "chatty": dict(min_gap_s=2.5, filler_gap_s=12.0, chance=1.3),
+    "quiet": dict(min_gap_s=6.0, filler_gap_s=20.0, chance=0.8),
+    "normal": dict(min_gap_s=2.5, filler_gap_s=12.0, chance=1.2),
+    "chatty": dict(min_gap_s=1.8, filler_gap_s=7.0, chance=1.4),
 }
 
 
-def load_manifest(voice_dir):
-    path = Path(voice_dir) / "manifest.json"
-    with open(path) as f:
-        m = json.load(f)
-    for ev in m["events"].values():
-        for clip in ev["clips"]:
-            clip["path"] = str(Path(voice_dir) / clip["file"])
-    return m
+def load_manifest(voice_dirs):
+    """One voice dir, or several (a cast): their clips are pooled per event."""
+    if isinstance(voice_dirs, (str, Path)):
+        voice_dirs = [voice_dirs]
+    merged = None
+    for d in voice_dirs:
+        with open(Path(d) / "manifest.json", encoding="utf-8") as f:
+            m = json.load(f)
+        for ev in m["events"].values():
+            for clip in ev["clips"]:
+                clip["path"] = str(Path(d) / clip["file"])
+                clip["voice"] = m.get("voice", Path(d).name)
+        if merged is None:
+            merged = m
+        else:
+            for name, ev in m["events"].items():
+                merged["events"].setdefault(name, {**ev, "clips": []})["clips"] += ev["clips"]
+    return merged
 
 
 class Director:
@@ -52,6 +62,7 @@ class Director:
         self.used = {}
         self.cue_was_on = False
         self.last_cue_end = -1e9
+        self.p_high_since = None
         self.fillers = [k for k in self.events if k.startswith("filler")]
         if voice is not None:
             voice.preload([c["path"] for ev in self.events.values() for c in ev["clips"]])
@@ -64,14 +75,16 @@ class Director:
             idx = [i for i, c in enumerate(clips) if c.get("slot") is None]
         if not idx:
             return None
+        # no-repeat goes by TEXT, so a voice cast doesn't say the same sentence twice in a row
         used = self.used.setdefault(name, [])
-        fresh = [i for i in idx if i not in used]
+        texts = {clips[i]["text"] for i in idx}
+        fresh = [i for i in idx if clips[i]["text"] not in used]
         if not fresh:
             last = used[-1] if used else None
-            used[:] = [u for u in used if u not in idx]
-            fresh = [i for i in idx if i != last] or idx
+            used[:] = [u for u in used if u not in texts]
+            fresh = [i for i in idx if clips[i]["text"] != last] or idx
         i = self.rng.choice(fresh)
-        used.append(i)
+        used.append(clips[i]["text"])
         return clips[i]
 
     @staticmethod
@@ -134,7 +147,14 @@ class Director:
         for ev in events:
             self._enqueue(ev, now, ctx)
 
-        calm = (not cue_active and p_jump_s < self.calm_p
+        # A high p_jump without a tone only holds lines back briefly: if the model keeps
+        # "wanting" to jump for > 2 s (stuck at a wall, tone capped), talking is fine.
+        if p_jump_s >= self.calm_p:
+            self.p_high_since = now if self.p_high_since is None else self.p_high_since
+        else:
+            self.p_high_since = None
+        jump_building = self.p_high_since is not None and now - self.p_high_since < 2.0
+        calm = (not cue_active and not jump_building
                 and now - self.last_cue_end >= self.calm_after)
         free = now >= self.busy_until
         if free and self.current_prio is not None:
@@ -171,4 +191,4 @@ class Director:
         if group:
             self.last_said[group] = now
         return {"name": item["name"], "text": clip["text"], "file": clip["file"],
-                "waited_s": round(now - item["created"], 2)}
+                "voice": clip.get("voice"), "waited_s": round(now - item["created"], 2)}
