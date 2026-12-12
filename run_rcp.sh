@@ -58,4 +58,4 @@ exec python main.py --env SuperMarioBros-v0 --action-set assist --delay $DELAY \
     --workers "$WORKERS" --stages "$STAGES" --train_stages -lrs --amsgrad \
     --gpu-ids $GPU_IDS \
     --load -lmd "$LOAD" -smd "$OUT/" -lg "$OUT/logs/" \
-    --max-hours 24 --plateau-hours 4 --min-hours 8 --plateau-window 150 --plateau-gain 0.05
+    --max-hours 24 --plateau-hours 4 --min-hours 10 --plateau-window 150 --plateau-gain 0.05
