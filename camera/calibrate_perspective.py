@@ -2,7 +2,7 @@ import cv2, numpy as np
 import os
 import sys
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from environment import process_frame
+from jump_model.environment import process_frame
 
 SOURCE = 0 # 0 = first camera; or a URL like "http://192.168.1.20:8080/video" for a phone app
 W, H = 256, 240
