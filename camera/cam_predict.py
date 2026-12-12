@@ -32,6 +32,14 @@ if str(ROOT_DIR) not in sys.path:
 
 from jump_model.environment import load_obs_rms, process_frame  # noqa: E402
 from camera.model_loader import load_policy  # noqa: E402
+from object_detection.predictor import (  # noqa: E402
+    AUDIO_MODES,
+    DEFAULT_OBSTACLE_MODEL,
+    DEFAULT_SOUNDS_DIR,
+    ObstacleAnnouncer,
+    ObstacleDetector,
+    load_obstacle_sounds,
+)
 
 
 JUMP_HZ = 700
@@ -115,7 +123,19 @@ def init_hidden(hidden_size, gpu_id):
     return hx, cx
 
 
-def build_preview(nes_bgr, gray_80, actions, action_id, cue_active, fps, cam_fps):
+def build_preview(
+    nes_bgr,
+    gray_80,
+    actions,
+    action_id,
+    cue_active,
+    fps,
+    cam_fps,
+    obs_label="none",
+    obs_conf=0.0,
+    obs_thresh=0.75,
+    cue_kind="-",
+):
     nes_big = cv2.resize(nes_bgr, (512, 480), interpolation=cv2.INTER_NEAREST)
     model_vis = cv2.resize(
         np.clip(gray_80, 0, 255).astype(np.uint8),
@@ -129,14 +149,18 @@ def build_preview(nes_bgr, gray_80, actions, action_id, cue_active, fps, cam_fps
     canvas[:240, 512:] = model_vis
 
     buttons = "+".join(actions[action_id])
-    cue_text = "HOLD JUMP (A)" if cue_active else "RELEASE"
+    cue_text = f"HOLD ({cue_kind.upper()})" if cue_active else "RELEASE"
     cue_color = (0, 255, 0) if cue_active else (180, 180, 180)
+    obs_active = obs_label not in ("none", "off") and obs_conf >= obs_thresh
+    obs_text = f"{obs_label.upper()} ({obs_conf:.0%})" if obs_label not in ("none", "off") else obs_label
+    obs_color = (0, 220, 255) if obs_active else (180, 180, 180)
 
-    cv2.putText(canvas, f"Action: {buttons}", (522, 280), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (255, 255, 255), 2)
-    cv2.putText(canvas, f"Cue   : {cue_text}", (522, 320), cv2.FONT_HERSHEY_SIMPLEX, 0.65, cue_color, 2)
-    cv2.putText(canvas, f"Steps/s: {fps:.1f} (target 15)", (522, 360), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1)
-    cv2.putText(canvas, f"Cam fps: {cam_fps:.1f}", (522, 390), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1)
-    cv2.putText(canvas, "Q/ESC: quit  R: reset", (522, 440), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (180, 180, 180), 1)
+    cv2.putText(canvas, f"Action: {buttons}", (522, 276), cv2.FONT_HERSHEY_SIMPLEX, 0.62, (255, 255, 255), 2)
+    cv2.putText(canvas, f"Cue   : {cue_text}", (522, 310), cv2.FONT_HERSHEY_SIMPLEX, 0.62, cue_color, 2)
+    cv2.putText(canvas, f"Obs   : {obs_text}", (522, 344), cv2.FONT_HERSHEY_SIMPLEX, 0.62, obs_color, 2)
+    cv2.putText(canvas, f"Steps/s: {fps:.1f} (target 15)", (522, 382), cv2.FONT_HERSHEY_SIMPLEX, 0.58, (255, 255, 255), 1)
+    cv2.putText(canvas, f"Cam fps: {cam_fps:.1f}", (522, 412), cv2.FONT_HERSHEY_SIMPLEX, 0.58, (255, 255, 255), 1)
+    cv2.putText(canvas, "Q/ESC: quit  R: reset", (522, 450), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (180, 180, 180), 1)
     return canvas
 
 
@@ -188,6 +212,27 @@ def parse_args():
         default=256,
         help="mixer buffer in samples (256 = ~6 ms; use 512 if audio crackles)",
     )
+    # --- obstacle detection & voice callouts
+    parser.add_argument(
+        "--audio-mode",
+        choices=AUDIO_MODES,
+        default="voice-jump",
+        help="voice-jump = voice replaces jump beep when an obstacle is ahead (beep fallback for none); "
+        "voice-only = only announce obstacles (no beep); beep-only = original 700 Hz beep only",
+    )
+    parser.add_argument(
+        "--obstacle-model",
+        default=str(DEFAULT_OBSTACLE_MODEL),
+        help="path to trained obstacle_mobilenet.pt checkpoint",
+    )
+    parser.add_argument("--no-obstacles", action="store_true", help="shortcut for --audio-mode beep-only")
+    parser.add_argument("--sounds-dir", default=str(DEFAULT_SOUNDS_DIR), help="folder with goomba/hole/pipe audio clips")
+    parser.add_argument("--obs-conf", type=float, default=0.75, help="min confidence to use an obstacle detection")
+    parser.add_argument("--obs-confirm", type=int, default=2, help="voice-only: consecutive steps needed before announcing")
+    parser.add_argument("--obs-cooldown", type=float, default=1.5, help="voice-only: seconds before repeating same obstacle")
+    parser.add_argument("--obs-memory", type=float, default=0.45, help="voice-jump: seconds to remember a recent obstacle")
+    parser.add_argument("--obs-volume", type=float, default=1.0, help="voice clip volume (0.0 - 1.0)")
+    parser.add_argument("--obs-every", type=int, default=1, help="run obstacle detector every N agent steps")
     parser.add_argument("--no-display", action="store_true", help="run headless without OpenCV preview")
     parser.add_argument("--log", action="store_true", help="print live cue events")
     return parser.parse_args()
@@ -233,12 +278,34 @@ def main():
 
     hx, cx = init_hidden(hidden_size, args.gpu_id)
 
+    audio_mode = "beep-only" if args.no_obstacles else args.audio_mode
+    obs_detector = None
+    if audio_mode != "beep-only":
+        obs_detector = ObstacleDetector(resolve_path(args.obstacle_model), gpu_id=args.gpu_id)
+
     # ------------------------------------------------------------------ sounds
     #pygame.mixer.pre_init(44100, -16, 2, args.audio_buffer)
     #pygame.init()
     mix_freq, _, mix_ch = pygame.mixer.get_init()
     snd_hold = make_tone(mix_freq, mix_ch, 0.1, JUMP_HZ, fade_ms=0)
     ch_cue = pygame.mixer.Channel(0)
+    obs_sounds = {}
+    obs_announcer = None
+    if obs_detector is not None:
+        obs_sounds = load_obstacle_sounds(
+            resolve_path(args.sounds_dir),
+            obs_detector.classes,
+            volume=args.obs_volume,
+        )
+        obs_announcer = ObstacleAnnouncer(
+            obs_sounds,
+            ch_cue,
+            conf_thresh=args.obs_conf,
+            confirm_steps=args.obs_confirm,
+            cooldown_s=args.obs_cooldown,
+            memory_s=args.obs_memory,
+        )
+    print(f"Audio mode: {audio_mode}")
 
     # ------------------------------------------------------------------ camera
     cap = cv2.VideoCapture(source)
@@ -259,10 +326,13 @@ def main():
     last_frame_time = time.monotonic()
 
     cue_active = False
+    cue_kind = "-"
     cue_steps = 0
     wait_release = False
 
     advised_action = 0
+    obs_label = "off" if obs_detector is None else "none"
+    obs_conf = 0.0
     last_gray_80 = np.zeros((80, 80), dtype=np.float32)
     last_time = time.monotonic()
     fps = 0.0
@@ -303,30 +373,54 @@ def main():
                 if args.gpu_id >= 0:
                     obs_tensor = obs_tensor.cuda(args.gpu_id)
 
-                # 3) Query agent directly on the current camera observation
+                # 3) Run obstacle classifier BEFORE jump cue onset so voice-jump has the freshest label
+                if obs_detector is not None and (step_count - 1) % max(1, args.obs_every) == 0:
+                    obs_label, obs_conf = obs_detector.predict(nes_rgb)
+                    if audio_mode == "voice-jump":
+                        obs_announcer.observe(obs_label, obs_conf)
+                    elif audio_mode == "voice-only":
+                        announced = obs_announcer.update(obs_label, obs_conf)
+                        if announced and args.log:
+                            print(
+                                f"OBSTACLE  at step={step_count} label={obs_label} conf={obs_conf:.2f}",
+                                flush=True,
+                            )
+
+                # 4) Query agent directly on the current camera observation
                 advised_action, hx, cx = policy(model, obs_tensor, hx, cx)
                 advise_jump = has_a(actions, advised_action)
 
-                if not advise_jump:
-                    wait_release = False
+                # 5) Play a single non-overlapping cue on Channel(0): obstacle voice or jump beep
+                if audio_mode != "voice-only":
+                    if not advise_jump:
+                        wait_release = False
 
-                # 4) Play tone continuously while player should hold jump ('A')
-                if not cue_active:
-                    if advise_jump and not wait_release:
-                        ch_cue.play(snd_hold, loops=-1)
-                        cue_active = True
-                        cue_steps = 0
-                        if args.log:
-                            print(f"CUE START at step={step_count} action={actions[advised_action]}", flush=True)
-                else:
-                    cue_steps += 1
-                    if (not advise_jump) or cue_steps >= args.max_cue_steps:
-                        ch_cue.fadeout(15)
-                        cue_active = False
-                        wait_release = advise_jump
-                        if args.log:
-                            reason = "timeout" if advise_jump else "release"
-                            print(f"CUE STOP  at step={step_count} (held {cue_steps} steps, {reason})", flush=True)
+                    if not cue_active:
+                        if advise_jump and not wait_release:
+                            recent = obs_announcer.recent_obstacle() if (audio_mode == "voice-jump" and obs_announcer) else "none"
+                            if recent in obs_sounds:
+                                ch_cue.play(obs_sounds[recent], loops=0)
+                                cue_kind = recent
+                            else:
+                                ch_cue.play(snd_hold, loops=-1)
+                                cue_kind = "beep"
+                            cue_active = True
+                            cue_steps = 0
+                            if args.log:
+                                print(
+                                    f"CUE START at step={step_count} cue={cue_kind} action={actions[advised_action]}",
+                                    flush=True,
+                                )
+                    else:
+                        cue_steps += 1
+                        if (not advise_jump) or cue_steps >= args.max_cue_steps:
+                            ch_cue.fadeout(30)
+                            cue_active = False
+                            cue_kind = "-"
+                            wait_release = advise_jump
+                            if args.log:
+                                reason = "timeout" if advise_jump else "release"
+                                print(f"CUE STOP  at step={step_count} (held {cue_steps} steps, {reason})", flush=True)
 
                 now = time.monotonic()
                 dt = now - last_time
@@ -335,7 +429,19 @@ def main():
                 last_time = now
 
             if not args.no_display:
-                preview = build_preview(nes_bgr, last_gray_80, actions, advised_action, cue_active, fps, cam_fps)
+                preview = build_preview(
+                    nes_bgr,
+                    last_gray_80,
+                    actions,
+                    advised_action,
+                    cue_active,
+                    fps,
+                    cam_fps,
+                    obs_label=obs_label,
+                    obs_conf=obs_conf,
+                    obs_thresh=args.obs_conf,
+                    cue_kind=cue_kind,
+                )
                 cv2.imshow("Mario Camera - live cues (Q/ESC to quit)", preview)
                 key = cv2.waitKey(1) & 0xFF
                 if key in (ord("q"), 27):
@@ -345,8 +451,12 @@ def main():
                     frame_stack.clear()
                     pygame.mixer.stop()
                     cue_active = False
+                    cue_kind = "-"
                     cue_steps = 0
                     wait_release = False
+                    if obs_announcer is not None:
+                        obs_announcer.reset()
+                        obs_label, obs_conf = "none", 0.0
                     if args.log:
                         print("RESET LSTM state and frame stack", flush=True)
 
