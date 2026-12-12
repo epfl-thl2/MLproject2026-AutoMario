@@ -12,6 +12,8 @@ from train import train
 from test import test
 from shared_optim import SharedRMSprop, SharedAdam
 import time
+import json
+import csv
 
 
 parser = argparse.ArgumentParser(description="MARIORL")
@@ -171,6 +173,37 @@ parser.add_argument(
     default=None,
     help="comma- or space-separated stages to train on, e.g. 1-1,1-2 or 1-1 1-2",
 )
+parser.add_argument(
+    "--max-hours",
+    type=float,
+    default=0,
+    help="stop after this many hours of training (0 = never). Counted across restarts "
+         "of the same -smd folder (kept in run_state.json there).",
+)
+parser.add_argument(
+    "--plateau-hours",
+    type=float,
+    default=0,
+    help="stop when the test reward has not improved for this many training hours (0 = off)",
+)
+parser.add_argument(
+    "--plateau-window",
+    type=int,
+    default=100,
+    help="test episodes in the rolling mean used for --plateau-hours (default 100)",
+)
+parser.add_argument(
+    "--plateau-gain",
+    type=float,
+    default=0.02,
+    help="relative gain of the rolling mean that counts as an improvement (default 0.02 = 2%%)",
+)
+parser.add_argument(
+    "--min-hours",
+    type=float,
+    default=6,
+    help="never stop for a plateau before this many training hours (default 6)",
+)
 
 
 # Based on
@@ -217,7 +250,19 @@ if __name__ == "__main__":
 
     processes = []
 
-    p = mp.Process(target=test, args=(args, shared_model))
+    # training hours so far: kept in run_state.json so a preempted/restarted job keeps counting
+    state_path = f"{args.save_model_dir}run_state.json"
+    try:
+        with open(state_path) as f:
+            elapsed = float(json.load(f).get("train_hours", 0)) * 3600
+    except (OSError, ValueError):
+        elapsed = 0.0
+    if args.max_hours and elapsed >= args.max_hours * 3600:
+        print(f"Already trained {elapsed / 3600:.1f} h >= --max-hours {args.max_hours}: nothing to do.")
+        raise SystemExit(0)
+    train_hours = mp.Value("d", elapsed / 3600)
+
+    p = mp.Process(target=test, args=(args, shared_model, train_hours))
     p.start()
     processes.append(p)
     time.sleep(0.001)
@@ -226,6 +271,51 @@ if __name__ == "__main__":
         p.start()
         processes.append(p)
         time.sleep(0.001)
+    def stop_reason():
+        h = train_hours.value
+        if args.max_hours and h >= args.max_hours:
+            return f"reached --max-hours {args.max_hours}"
+        if not args.plateau_hours or h < args.min_hours:
+            return None
+        try:
+            with open(f"{args.save_model_dir}test_episodes.csv") as f:
+                rows = [(float(r["train_hours"]), float(r["reward"])) for r in csv.DictReader(f)]
+        except (OSError, ValueError, KeyError):
+            return None
+        w = args.plateau_window
+        if len(rows) < 2 * w:
+            return None
+        best, best_h, run = None, rows[w - 1][0], sum(r for _, r in rows[:w])
+        for i in range(w - 1, len(rows)):
+            if i >= w:
+                run += rows[i][1] - rows[i - w][1]
+            mean = run / w
+            if best is None or mean > best * (1 + args.plateau_gain) + 1e-9:
+                best, best_h = mean, rows[i][0]
+        if h - best_h >= args.plateau_hours:
+            return (f"plateau: best rolling mean reward {best:.0f} (last {w} tests) reached at "
+                    f"{best_h:.1f} h, no {args.plateau_gain:.0%} gain since ({h:.1f} h now)")
+        return None
+
+    last = time.time()
+    reason = None
+    while reason is None and all(p.is_alive() for p in processes):
+        time.sleep(60)
+        now = time.time()
+        train_hours.value += (now - last) / 3600
+        last = now
+        try:
+            with open(state_path + ".tmp", "w") as f:
+                json.dump({"train_hours": train_hours.value}, f)
+            os.replace(state_path + ".tmp", state_path)
+        except OSError as e:
+            print(f"cannot write {state_path}: {e}")
+        reason = stop_reason()
+    if reason is None:
+        reason = "a training/test process exited"
+    print(f"Stopping after {train_hours.value:.1f} training hours: {reason}", flush=True)
     for p in processes:
-        time.sleep(0.001)
+        if p.is_alive():
+            p.terminate()
+    for p in processes:
         p.join()

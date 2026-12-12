@@ -12,9 +12,10 @@ from torch.autograd import Variable
 import time
 import logging
 import random
+import csv
 
 
-def test(args, shared_model):
+def test(args, shared_model, train_hours=None):
     ptitle("Test Agent")
     gpu_id = args.gpu_ids[-1]
     setup_logger(f"{args.env}_log", rf"{args.log_dir}{args.env}_log")
@@ -85,6 +86,19 @@ def test(args, shared_model):
                 log.info(
                     f"Time {time.strftime('%Hh %Mm %Ss', time.gmtime(time.time() - start_time))}, episode reward {reward_sum}, episode length {player.eps_len}, reward mean {reward_mean:.4f}"
                 )
+                # one row per test episode, read by main.py for the plateau stop
+                ep_path = f"{args.save_model_dir}test_episodes.csv"
+                new_file = not os.path.exists(ep_path)
+                with open(ep_path, "a", newline="") as f:
+                    w = csv.writer(f)
+                    if new_file:
+                        w.writerow(["time", "train_hours", "stage", "reward", "length", "x_pos", "flag_get"])
+                    info = getattr(player, "info", None) or {}
+                    w.writerow([int(time.time()),
+                                round(train_hours.value, 3) if train_hours is not None else "",
+                                env_id.replace("SuperMarioBros-", "").replace("-v0", ""),
+                                reward_sum, player.eps_len, info.get("x_pos", ""),
+                                int(bool(info.get("flag_get", False)))])
                 if args.tensorboard_logger:
                     writer.add_scalar(
                         f"{args.env}_Episode_Rewards", reward_sum, num_tests
