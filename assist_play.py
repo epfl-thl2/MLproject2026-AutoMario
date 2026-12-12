@@ -23,18 +23,56 @@ from __future__ import division
 
 import argparse
 import os
+import shutil
+import subprocess
 import sys
+import tempfile
 import time
+import wave
 from collections import deque
+from pathlib import Path
 
 os.environ.setdefault("OMP_NUM_THREADS", "1")
 
-import gym
 import numpy as np
 import pygame
-import torch
 
-pygame.mixer.pre_init(44100, -16, 2, 256)
+
+def _init_pygame_mixer_early():
+    """Initialize pygame.mixer BEFORE importing torch/cv2/gym (avoids Linux SDL audio conflicts)."""
+    if pygame.mixer.get_init():
+        return os.environ.get("SDL_AUDIODRIVER", "default"), None
+
+    if "SDL_AUDIODRIVER" in os.environ:
+        candidates = [os.environ["SDL_AUDIODRIVER"]]
+    elif sys.platform.startswith("linux"):
+        candidates = ["pulseaudio", "pipewire", None]
+    else:
+        candidates = [None]
+
+    last_err = None
+    for drv in candidates:
+        if drv is None:
+            os.environ.pop("SDL_AUDIODRIVER", None)
+        else:
+            os.environ["SDL_AUDIODRIVER"] = drv
+        try:
+            pygame.mixer.pre_init(44100, -16, 2, 256)
+            pygame.mixer.init()
+            return drv or "default", None
+        except pygame.error as e:
+            last_err = e
+            try:
+                pygame.mixer.quit()
+            except pygame.error:
+                pass
+    return None, last_err
+
+
+_MIXER_DRIVER, _MIXER_ERR = _init_pygame_mixer_early()
+
+import gym  # noqa: E402
+import torch  # noqa: E402
 
 from jump_model.environment import (  # noqa: E402
     NoopResetEnv,
@@ -72,6 +110,12 @@ def parse_args():
     )
     p.add_argument("--max-cue-steps", type=int, default=25, help="safety cap on one tone, in agent steps")
     p.add_argument("--volume", type=float, default=0.10)
+    p.add_argument(
+        "--audio-backend",
+        choices=["auto", "pygame", "subprocess"],
+        default="auto",
+        help="audio backend: auto (pygame.mixer, else paplay/pw-play), pygame, or subprocess",
+    )
     p.add_argument("--autoplay", action="store_true", help="let the model play itself (keyboard ignored)")
     p.add_argument(
         "--delay",
@@ -101,11 +145,55 @@ def find_wrapper(env, cls):
 def make_tone(seconds, hz, vol):
     mix_freq, _, mix_ch = pygame.mixer.get_init()
     n = max(int(mix_freq * seconds), 2)
-    wave = np.sign(np.sin(2 * np.pi * hz * np.arange(n) / mix_freq))
-    data = (wave * vol * 32767).astype(np.int16)
+    wave_data = np.sign(np.sin(2 * np.pi * hz * np.arange(n) / mix_freq))
+    data = (wave_data * vol * 32767).astype(np.int16)
     if mix_ch == 2:
         data = np.column_stack([data, data])
     return pygame.sndarray.make_sound(np.ascontiguousarray(data))
+
+
+def make_temp_beep_wav(seconds, hz, vol, sample_rate=44100):
+    n = max(int(sample_rate * seconds), 2)
+    wave_data = np.sign(np.sin(2 * np.pi * hz * np.arange(n) / sample_rate))
+    pcm = (wave_data * vol * 32767).astype(np.int16)
+    stereo = np.column_stack([pcm, pcm])
+    tmp = tempfile.NamedTemporaryFile(prefix="mario_beep_", suffix=".wav", delete=False)
+    tmp.close()
+    with wave.open(tmp.name, "wb") as wf:
+        wf.setnchannels(2)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(np.ascontiguousarray(stereo).tobytes())
+    return Path(tmp.name)
+
+
+class SubprocessAudioChannel:
+    """Fallback channel using paplay / pw-play / aplay when pygame.mixer is unavailable."""
+
+    def __init__(self):
+        self.player = next((cmd for cmd in ("paplay", "pw-play", "aplay") if shutil.which(cmd)), None)
+        self._proc = None
+
+    def play(self, sound_path, loops=0):
+        if self.player is None or sound_path is None:
+            return
+        self.stop()
+        try:
+            self._proc = subprocess.Popen(
+                [self.player, str(sound_path)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        except OSError:
+            self._proc = None
+
+    def fadeout(self, _ms=0):
+        self.stop()
+
+    def stop(self):
+        if self._proc is not None and self._proc.poll() is None:
+            self._proc.terminate()
+        self._proc = None
 
 
 def buttons_to_byte(buttons):
@@ -167,14 +255,29 @@ def main():
     font = pygame.font.SysFont(None, 26)
     clock = pygame.time.Clock()
 
-    try:
-        if not pygame.mixer.get_init():
-            pygame.mixer.init()
-        snd_hold = make_tone(0.1, JUMP_HZ, args.volume)
-        ch_cue = pygame.mixer.Channel(0)
-    except pygame.error as e:
-        print(f"WARNING: no audio ({e}) - cues will only show on screen")
-        snd_hold = ch_cue = None
+    snd_hold = ch_cue = None
+    temp_beep_path = None
+    if args.audio_backend in ("auto", "pygame"):
+        try:
+            if not pygame.mixer.get_init():
+                pygame.mixer.init()
+            snd_hold = make_tone(0.1, JUMP_HZ, args.volume)
+            ch_cue = pygame.mixer.Channel(0)
+            print(f"Audio: pygame.mixer (driver={_MIXER_DRIVER or 'default'}, init={pygame.mixer.get_init()})")
+        except pygame.error as e:
+            print(f"WARNING: pygame.mixer failed ({_MIXER_ERR or e})")
+            snd_hold = ch_cue = None
+
+    if ch_cue is None and args.audio_backend in ("auto", "subprocess"):
+        sub_ch = SubprocessAudioChannel()
+        if sub_ch.player is not None:
+            cue_secs = max(2.0, args.max_cue_steps * args.skip_rate / 60.0 + 0.5)
+            temp_beep_path = make_temp_beep_wav(seconds=cue_secs, hz=JUMP_HZ, volume=args.volume)
+            snd_hold = temp_beep_path
+            ch_cue = sub_ch
+            print(f"Audio: subprocess fallback ({sub_ch.player})")
+        else:
+            print("WARNING: no audio backend available - cues will only show on screen")
 
     hud = {"model": "-", "cue": False, "mario": "-", "onsets": 0, "blocked": 0}
     state = {"running": True, "paused": False, "auto_byte": 0}
@@ -318,8 +421,15 @@ def main():
             f"onsets blocked in air: {hud['blocked']}\n"
             f"furthest x: {max_x}  |  levels cleared: {clears}  |  lives lost: {deaths}"
         )
+        if ch_cue is not None:
+            ch_cue.stop()
         if pygame.mixer.get_init():
             pygame.mixer.stop()
+        if temp_beep_path is not None:
+            try:
+                temp_beep_path.unlink()
+            except OSError:
+                pass
         env.close()
         pygame.quit()
 
