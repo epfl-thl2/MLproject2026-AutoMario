@@ -50,7 +50,7 @@ class Agent(object):
         else:
             self.state = torch.from_numpy(state)
         self.eps_len += 1
-        reward = MaxMinFilter(reward, -30.0, 30.0)
+        self.reward = MaxMinFilter(reward, -30.0, 30.0)
         self.values.append(value)
         self.log_probs.append(log_prob)
         self.rewards.append(self.reward)

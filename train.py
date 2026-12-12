@@ -23,11 +23,15 @@ def train(rank, args, shared_model, optimizer):
     if gpu_id >= 0:
         torch.cuda.manual_seed(args.seed + rank)
     env_id = args.env
-    if args.train_stages:
+    if args.stages:
+        # --stages: workers cycle through the list, so several workers can share a stage
+        env_id = f"SuperMarioBros-{args.stages[rank % len(args.stages)]}-v0"
+    elif args.train_stages:
         if rank < len(STAGE_LIST):
             env_id = f"SuperMarioBros-{STAGE_LIST[rank%len(STAGE_LIST)]}-v0"
         else:
             env_id = "SuperMarioBros-v0"
+    print(f"train agent {rank}: {env_id}", flush=True)
     hidden_size = args.hidden_size
     env = mario_env(env_id, args)
     if optimizer is None:

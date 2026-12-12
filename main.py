@@ -5,7 +5,7 @@ os.environ["OMP_NUM_THREADS"] = "1"
 import argparse
 import torch
 import torch.multiprocessing as mp
-from environment import mario_env
+from environment import mario_env, STAGE_LIST
 from utils import read_config
 from model import MarioNET
 from train import train
@@ -144,10 +144,32 @@ parser.add_argument(
     help="load saved running mean stats for observations, running mean is no longer updated",
 )
 parser.add_argument(
+    "-as",
+    "--action-set",
+    default="full",
+    choices=["full", "assist"],
+    help="full: original 10 actions. assist: {noop, right, right+A}, B is never pressed",
+)
+parser.add_argument(
+    "--delay",
+    type=int,
+    nargs="+",
+    default=None,
+    metavar="N",
+    help="human reaction delay in env steps. One value = fixed delay (--delay 4), "
+         "two values = random range (--delay 3 5). Omit for no delay.",
+)
+parser.add_argument(
     "-ts",
     "--train_stages",
     action="store_true",
     help="train on stages with a agent training on individual stage. Will need to set workers parameter to 32 or greater to train on all stages",
+)
+parser.add_argument(
+    "--stages",
+    nargs="+",
+    default=None,
+    help="comma- or space-separated stages to train on, e.g. 1-1,1-2 or 1-1 1-2",
 )
 
 
@@ -159,6 +181,15 @@ parser.add_argument(
 
 if __name__ == "__main__":
     args = parser.parse_args()
+    if args.stages is not None:
+        args.stages = [
+            s.strip() for item in args.stages for s in item.split(",") if s.strip()
+        ]
+        if not args.stages:
+            parser.error("--stages requires at least one stage")
+        invalid = [s for s in args.stages if s not in STAGE_LIST]
+        if invalid:
+            parser.error(f"invalid stage(s): {', '.join(invalid)}")
     torch.manual_seed(args.seed)
     if args.gpu_ids != [-1]:
         torch.cuda.manual_seed(args.seed)

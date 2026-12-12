@@ -55,6 +55,20 @@ python main.py --env SuperMarioBros-v0 --workers 36 --gpu-ids 0 1 2 --amsgrad -l
 Hit Ctrl C to end training session properly
 
 
+### Assist model: 3 actions, no B, with reaction delay
+`--action-set assist` trains on `{noop, right, right+A}` only (B is never pressed). `--delay N` delays every
+action by N agent steps (1 step = 4 frames, about 67 ms) to simulate human reaction time; `--delay 3 5` picks a
+random delay per episode. `--stages 1-1,1-2` limits training to those levels (workers cycle through the list).
+Keep `-lrs` so the observation stats in `test_env_data/obs_rms.pkl` are reused (without it they get overwritten).
+
+```
+mkdir -p trained_models/assist-all
+python main.py --env SuperMarioBros-v0 --action-set assist --delay 4 --workers 32 --train_stages -lrs --amsgrad \
+    --load -lmd trained_models/remove-b-latent-1-1/ -smd trained_models/assist-all/
+```
+Save to a different folder than the one you load from: the test process overwrites the model it saves.
+With `--train_stages`, worker i trains on level i, so use at least 32 workers to cover every level.
+
 ## Evaluation
 To see the one trained model I uploaded with repo playing each of the 32 stages in game
 ```
