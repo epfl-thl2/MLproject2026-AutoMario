@@ -1,0 +1,168 @@
+# Svenska repliker. Bara texterna här - prioritet, cooldown osv. ärvs från lines.yaml
+# (lägg till en nyckel här, t.ex. "chance: 0.5", för att skriva över den för svenska).
+# Rendera:  python tools/render_lines.py --lang sv
+# {n} skrivs ut med svenska räkneord vid renderingen.
+
+inherit: lines.yaml
+
+settings:
+  say_voice: Alva     # svensk macOS-röst för platshållaren
+  say_rate: 190
+
+events:
+  session_start:
+    lines:
+      - "Hej och välkomna allihop! Mario står redo vid startlinjen!"
+      - "Och vi är i gång! Mario är laddad!"
+      - "God kväll och välkomna till Svampriket!"
+
+  level_clear:
+    lines:
+      - "Han har gjort det! Vilket lopp!"
+      - "Flaggan är nådd! Publiken jublar!"
+      - "Banan avklarad! Helt magnifikt!"
+      - "Ner kommer flaggan! Ta en bugning!"
+
+  quick_death:
+    lines:
+      - "Aj! Det gick fort!"
+      - "Åh nej, knappt ur startblocken!"
+      - "Ja, det var ett kort försök. Andas djupt!"
+
+  near_miss:
+    lines:
+      - "Åh, så nära!"
+      - "Nära skjuter ingen hare!"
+      - "Det var verkligen på håret!"
+
+  same_spot:
+    lines:
+      - "Samma ställe igen! Där är det något lurt."
+      - "Där igen! Vi tar det nästa gång."
+      - "Precis där igen! En riktig bråkstake, det där stället."
+
+  attempt:
+    lines:
+      - "Försök nummer {n}. Ge aldrig upp!"
+      - "Försök {n}! Envis som synden!"
+
+  death:
+    lines:
+      - "Där åkte han! Skaka av dig det."
+      - "Åh nej! Vi kör igen."
+      - "En vurpa! Men Mario är på benen igen."
+      - "Där försvann ett liv. Tillbaka till start!"
+
+  retry:
+    lines:
+      - "Och vi är tillbaka vid start!"
+      - "Nu kör vi igen!"
+      - "Ny start, nya chanser."
+
+  new_best:
+    lines:
+      - "Längre än någonsin!"
+      - "Nytt personbästa! Fortsätt så!"
+      - "Okänd mark! Så här långt har vi aldrig kommit!"
+
+  danger_spot:
+    lines:
+      - "Försiktigt, knepigt ställe nu!"
+      - "Se upp, det var här det small!"
+      - "Nu kommer det svåra partiet!"
+
+  past_spot:
+    lines:
+      - "Förbi det svåra stället! Briljant!"
+      - "Klarat! Det värsta är bakom oss!"
+
+  halfway:
+    lines:
+      - "Halva vägen avklarad!"
+      - "Vi är vid halvvägsmärket!"
+      - "Halva banan klar. Det ser bra ut!"
+
+  almost_there:
+    lines:
+      - "Flaggan är i sikte!"
+      - "Snart framme! Håll ihop det nu!"
+      - "Bara en liten bit kvar!"
+
+  ahead_of_pace:
+    lines:
+      - "Före rekordtempot!"
+      - "Det här går snabbare än bästa försöket!"
+
+  jump_streak:
+    lines:
+      - "{n} hopp i rad!"
+      - "Det är {n} rena hopp! Ostoppbar!"
+
+  big_jump:
+    lines:
+      - "Vilket hopp!"
+      - "Där satt den!"
+      - "Himmelshögt! Vackert!"
+
+  busy_survived:
+    lines:
+      - "Puh! Igenom ormgropen!"
+      - "Det var ett intensivt parti. Snyggt jobbat!"
+
+  stuck:
+    lines:
+      - {text: "När du är redo, Mario!", slot: start}
+      - {text: "Publiken väntar. Nu kör vi!", slot: start}
+      - "Njuter vi av utsikten?"
+      - "Hmm, något står i vägen."
+      - "Mario funderar lite."
+
+  on_a_roll:
+    lines:
+      - "Han flyger fram!"
+      - "Se på honom!"
+      - "Full fart framåt!"
+
+  underground:
+    lines:
+      - "Ner under jorden!"
+      - "Ner i mörkret!"
+
+  outside:
+    lines:
+      - "Ut i solskenet igen!"
+      - "Äntligen frisk luft!"
+
+  points:
+    lines:
+      - "Ka-tjing!"
+      - "Poäng på tavlan!"
+
+  filler_hype:
+    lines:
+      - "Vilken dag för ett lopp!"
+      - "Publiken står upp!"
+      - "Mario ser vass ut i dag."
+      - "Man känner spänningen här inne!"
+      - "Vilken uppvisning i dag!"
+      - "Ingen springer som Mario!"
+
+  filler_encourage:
+    lines:
+      - "Lugnt och fint."
+      - "Du klarar det här!"
+      - "Håll rytmen!"
+      - "Lita på pipljuden!"
+      - "Ta det lugnt och fortsätt springa."
+
+  filler_attempt:
+    lines:
+      - "Försök {n}, och fortfarande på gott humör!"
+      - "{n} försök. Vilken envishet!"
+
+  filler_trivia:
+    lines:
+      - "Kul fakta: Super Mario Bros kom ut nittonhundraåttiofem!"
+      - "Kul fakta: innan han hette Mario kallades han Jumpman!"
+      - "Kul fakta: i Japan är Goombas uppkallade efter kastanjer!"
+      - "Kul fakta: den berömda musiken skrevs av Koji Kondo!"

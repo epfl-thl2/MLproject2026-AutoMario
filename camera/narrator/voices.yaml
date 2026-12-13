@@ -1,0 +1,50 @@
+# Voice cast per language, for:  python tools/render_lines.py --backend chatterbox --lang en --voice all
+#
+# ref           10 s reference clip, made with tools/prepare_voice.py (lives in sounds/voices/, NOT in git)
+# exaggeration  0.25-1.0: emotional intensity (0.5 = neutral, 0.7+ = hyped announcer)
+# cfg_weight    0-1: how closely pacing follows the reference. Try ~0.3 for fast or dramatic
+#               speakers; 0 helps when the reference is in a different language (less accent carry-over)
+# source        where the reference comes from: re-create it with prepare_voice.py (commands below)
+#
+# Cloned voices of real people / characters: private fun only - don't publish the clips.
+
+languages:
+  en:
+    lines: lines.yaml
+    voices:
+      mario:
+        ref: sounds/voices/mario/ref.wav
+        exaggeration: 0.8
+        cfg_weight: 0.3
+        source: {file: "1211_1.MP3 (YouTube zTSulr2cDvc, 3:33-4:04)"}
+      vader:
+        ref: sounds/voices/vader/ref.wav
+        exaggeration: 0.35
+        cfg_weight: 0.5
+        source: {file: "Darth_Vader_Lines_no_background_music_for_AI_reference.mp3 (YouTube kTWS2Il8n2Q)"}
+      me:
+        ref: sounds/voices/me/ref.wav
+        exaggeration: 0.65
+        cfg_weight: 0.4
+        source: {file: "1211.MP3"}
+
+  sv:
+    lines: lines_sv.yaml
+    voices:
+      # Iconic Swedish voices. Each needs a source clip: find one (ideally a radio or TV
+      # interview, one speaker, no music) and put its link here, or use --file.
+      zlatan:        # Zlatan Ibrahimovic - footballer, legendary swagger
+        ref: sounds/voices/zlatan/ref.wav
+        exaggeration: 0.7
+        cfg_weight: 0.4
+        source: {url: "TODO: Sveriges Radio / SVT / YouTube interview in Swedish"}
+      granqvist:     # Lasse Granqvist - Sveriges Radio football commentator, the voice of Swedish goals
+        ref: sounds/voices/granqvist/ref.wav
+        exaggeration: 0.9
+        cfg_weight: 0.3
+        source: {url: "TODO: one of his famous radio commentaries", demucs: true}
+      lindgren:      # Astrid Lindgren - author, warm storyteller voice (great for filler)
+        ref: sounds/voices/lindgren/ref.wav
+        exaggeration: 0.45
+        cfg_weight: 0.5
+        source: {url: "TODO: archive interview (SVT / Sveriges Radio)"}

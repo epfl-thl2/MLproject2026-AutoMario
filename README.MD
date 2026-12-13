@@ -28,7 +28,7 @@ In honor of the recent Super Mario Bros movie, I decided to create a repo to tra
 Example to train agent on a single stage such as SuperMarioBros-1-1-v0, which is stage 1 of world 1 in the game, with 8 different worker processes:
 
 ```
-python main.py --env SuperMarioBros-1-1-v0 --workers 8 -lrs --amsgrad
+python jump_model/main.py --env SuperMarioBros-1-1-v0 --workers 8 -lrs --amsgrad
 ```
 #A3G
 
@@ -36,29 +36,43 @@ python main.py --env SuperMarioBros-1-1-v0 --workers 8 -lrs --amsgrad
 Example to train agent on a single stage such as SuperMarioBros-1-1-v0, which is stage 1 of world 1 in the game, with 36 different worker processes on 3 GPUs with A3G:
 
 ```
-python main.py --env SuperMarioBros-1-1-v0 --workers 36 --gpu-ids 0 1 2 --amsgrad -lrs
+python jump_model/main.py --env SuperMarioBros-1-1-v0 --workers 36 --gpu-ids 0 1 2 --amsgrad -lrs
 ```
 
 
 Example to train agent on a whole game SuperMarioBros-v0, with 36 different worker processes on 3 GPUs with A3G:
 
 ```
-python main.py --env SuperMarioBros-v0 --workers 36 --gpu-ids 0 1 2 --amsgrad -lrs
+python jump_model/main.py --env SuperMarioBros-v0 --workers 36 --gpu-ids 0 1 2 --amsgrad -lrs
 ```
 
 Example to train agent on with one worker process training on just one stage of the 32 stages in game with 4 additional worker processes training on the whole game as well with 36 different worker processes on 3 GPUs with A3G:
 
 ```
-python main.py --env SuperMarioBros-v0 --workers 36 --gpu-ids 0 1 2 --amsgrad -lrs -ts
+python jump_model/main.py --env SuperMarioBros-v0 --workers 36 --gpu-ids 0 1 2 --amsgrad -lrs -ts
 ```
 
 Hit Ctrl C to end training session properly
 
 
+### Assist model: 3 actions, no B, with reaction delay
+`--action-set assist` trains on `{noop, right, right+A}` only (B is never pressed). `--delay N` delays every
+action by N agent steps (1 step = 4 frames, about 67 ms) to simulate human reaction time; `--delay 3 5` picks a
+random delay per episode. `--stages 1-1,1-2` limits training to those levels (workers cycle through the list).
+Keep `-lrs` so the observation stats in `test_env_data/obs_rms.pkl` are reused (without it they get overwritten).
+
+```
+mkdir -p trained_models/assist-all
+python jump_model/main.py --env SuperMarioBros-v0 --action-set assist --delay 4 --workers 32 --train_stages -lrs --amsgrad \
+    --load -lmd trained_models/remove-b-latent-1-1/ -smd trained_models/assist-all/
+```
+Save to a different folder than the one you load from: the test process overwrites the model it saves.
+With `--train_stages`, worker i trains on level i, so use at least 32 workers to cover every level.
+
 ## Evaluation
 To see the one trained model I uploaded with repo playing each of the 32 stages in game
 ```
-python gym_eval.py --env SuperMarioBros-v0 --num-episodes 32 -r -lrs -tps 400 -es 0 -tss
+python jump_model/gym_eval.py --env SuperMarioBros-v0 --num-episodes 32 -r -lrs -tps 400 -es 0 -tss
 ```
 
 

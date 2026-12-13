@@ -21,7 +21,6 @@ import logging
 import time
 from collections import OrderedDict
 import torch.autograd.profiler as profiler
-import time
 from pprint import pformat, pprint
 from gym.wrappers.monitoring.video_recorder import VideoRecorder
 import crayons
@@ -122,6 +121,13 @@ parser.add_argument(
     "--load-rms-stats",
     action="store_true",
     help="load saved running mean stats for observations, running mean is no longer updated",
+)
+parser.add_argument(
+    "-as",
+    "--action-set",
+    default="full",
+    choices=["full", "assist"],
+    help="full: original 10 actions. assist: {noop, right, right+A}, B is never pressed",
 )
 parser.add_argument(
     "-rv",

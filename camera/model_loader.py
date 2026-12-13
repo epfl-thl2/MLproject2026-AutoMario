@@ -9,7 +9,7 @@ The action list (which index means which buttons) is chosen in this order:
   1. an explicit `actions` argument (e.g. from --actions on the command line)
   2. a sidecar JSON next to the weights:  <model>.actions.json
   3. an "actions" entry stored inside the checkpoint dict
-  4. environment.ACTION_SETS looked up by number of heads
+  4. environment.ACTIONS_BY_SIZE looked up by number of heads
 """
 import json
 import sys
@@ -22,7 +22,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from jump_model.environment import ACTION_SETS  # noqa: E402
+from jump_model.environment import ACTIONS_BY_SIZE  # noqa: E402
 from jump_model.model import MarioNET  # noqa: E402
 
 
@@ -67,12 +67,12 @@ def load_policy(model_path, gpu_id=-1, actions=None):
     if actions is None and embedded_actions is not None:
         actions, source = embedded_actions, "checkpoint"
     if actions is None:
-        if num_actions not in ACTION_SETS:
+        if num_actions not in ACTIONS_BY_SIZE:
             raise ValueError(
                 f"Model has {num_actions} action heads but no action list is known for that size. "
-                f"Add one to environment.ACTION_SETS, create {model_path.stem}.actions.json, or pass --actions."
+                f"Add one to environment.ACTIONS_BY_SIZE, create {model_path.stem}.actions.json, or pass --actions."
             )
-        actions, source = ACTION_SETS[num_actions], "environment.ACTION_SETS"
+        actions, source = ACTIONS_BY_SIZE[num_actions], "environment.ACTIONS_BY_SIZE"
 
     if len(actions) != num_actions:
         raise ValueError(

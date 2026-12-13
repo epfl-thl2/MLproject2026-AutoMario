@@ -87,10 +87,17 @@ NO_AB_MOVEMENT = [
 
 # Number of policy-head outputs -> action list. Used to pick the right list
 # automatically when loading a checkpoint (see camera/model_loader.py).
-ACTION_SETS = {
+ACTIONS_BY_SIZE = {
     len(CUSTOM_MOVEMENT): CUSTOM_MOVEMENT,
     len(NO_AB_MOVEMENT): NO_AB_MOVEMENT,
     len(LIMITED_MOVEMENT): LIMITED_MOVEMENT,
+}
+
+# --action-set name -> action list, used for training (main.py / gym_eval.py).
+# "assist" = {noop, right, right+A}: B (sprint) is never pressed.
+ACTION_SETS = {
+    "full": CUSTOM_MOVEMENT,
+    "assist": LIMITED_MOVEMENT,
 }
 
 
@@ -116,7 +123,14 @@ def mario_env(env_id, args):
     env = MarioRescale(env)
     env = frame_stack(env)
     env = NormalizedEnv(env)
-    env = JoypadSpace(env, CUSTOM_MOVEMENT)
+    env = JoypadSpace(env, ACTION_SETS[getattr(args, "action_set", "full")])
+    delay = getattr(args, "delay", None)
+    if delay:
+        if isinstance(delay, int):
+            delay = [delay]
+        if len(delay) == 1:
+            delay = (delay[0], delay[0])
+        env = HumanNoise(env, delay_range=tuple(delay[:2]))
     return env
 
 
@@ -447,3 +461,23 @@ def load_obs_rms(path):
     """Load obs_rms.pkl saved either before or after moving environment.py into jump_model/."""
     with open(path, "rb") as file_handler:
         return _CompatUnpickler(file_handler).load()
+
+
+class HumanNoise(gym.Wrapper):
+    """Simulates human reaction latency by delaying executed actions."""
+
+    def __init__(self, env, delay_range=(4, 4)):
+        super().__init__(env)
+        self.delay_range = delay_range
+        self.queue = deque()
+        self.delay = delay_range[0]
+
+    def reset(self, **kw):
+        self.queue = deque()
+        self.delay = random.randint(*self.delay_range)
+        return self.env.reset(**kw)
+
+    def step(self, advised):
+        self.queue.append(advised)
+        executed = self.queue.popleft() if len(self.queue) > self.delay else 0
+        return self.env.step(executed)
