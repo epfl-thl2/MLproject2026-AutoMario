@@ -5,3 +5,5 @@ __pycache__/
 *.png
 *.npy
 *.jpg
+sounds/narrator/
+sounds/voices/
