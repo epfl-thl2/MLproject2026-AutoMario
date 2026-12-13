@@ -1,7 +1,6 @@
 logs/
 __pycache__/
 .vscode/
-sounds/
 .DS_Store
 *.png
 *.npy
