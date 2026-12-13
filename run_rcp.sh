@@ -2,7 +2,7 @@
 # Training job for the EPFL RCP cluster (THL2), submitted with csub (see epfl-thl2/cluster-instructions).
 # Trains the 3-action (no B) assist model with reaction delay on all levels (or a chosen subset).
 #
-# Stops by itself after 24 training hours, or earlier once the test reward stops improving (see main.py
+# Stops by itself after 24 training hours, or earlier once the test reward stops improving (see jump_model/main.py
 # --max-hours / --plateau-*). Hours are counted across restarts in $OUT/run_state.json.
 #
 # Resumes by itself: training jobs get preempted and restarted from the top of this script, so on start
@@ -54,7 +54,7 @@ GPU_IDS=$(seq -s ' ' 0 $(( NGPU > 0 ? NGPU - 1 : 0 )))
 [ "$NGPU" -eq 0 ] && GPU_IDS=-1
 
 # --stages picks the levels for the workers; --train_stages also makes the test process rotate over them.
-exec python main.py --env SuperMarioBros-v0 --action-set assist --delay $DELAY \
+exec python jump_model/main.py --env SuperMarioBros-v0 --action-set assist --delay $DELAY \
     --workers "$WORKERS" --stages "$STAGES" --train_stages -lrs --amsgrad \
     --gpu-ids $GPU_IDS \
     --load -lmd "$LOAD" -smd "$OUT/" -lg "$OUT/logs/" \

@@ -7,10 +7,10 @@ import torch
 import torch.optim as optim
 import torch.nn as nn
 import numpy as np
-from environment import mario_env, STAGE_LIST
-from utils import ensure_shared_grads
-from model import MarioNET
-from player_util import Agent
+from jump_model.environment import mario_env, STAGE_LIST
+from jump_model.utils import ensure_shared_grads
+from jump_model.model import MarioNET
+from jump_model.player_util import Agent
 from torch.autograd import Variable
 import time
 import copy

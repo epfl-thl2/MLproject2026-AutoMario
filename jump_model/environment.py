@@ -440,14 +440,25 @@ class NormalizedEnv(ObservationWrapper):
         return obs
 
     def load(self, path):
-        with open(f"{path}/obs_rms.pkl", "rb") as file_handler:
-            vec_normalize = pickle.load(file_handler)
-        self.obs_rms = vec_normalize
+        self.obs_rms = load_obs_rms(f"{path}/obs_rms.pkl")
         return
 
     def save(self, path):
         with open(f"{path}/obs_rms.pkl", "wb") as file_handler:
             pickle.dump(self.obs_rms, file_handler)
+
+
+class _CompatUnpickler(pickle.Unpickler):
+    def find_class(self, module, name):
+        if module == "environment":
+            module = __name__
+        return super().find_class(module, name)
+
+
+def load_obs_rms(path):
+    """Load obs_rms.pkl saved either before or after moving environment.py into jump_model/."""
+    with open(path, "rb") as file_handler:
+        return _CompatUnpickler(file_handler).load()
 
 
 class HumanNoise(gym.Wrapper):

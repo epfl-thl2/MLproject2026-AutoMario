@@ -13,7 +13,7 @@ import numpy as np
 import pygame
 import cv2
 
-from environment import mario_env, CUSTOM_MOVEMENT
+from jump_model.environment import mario_env, CUSTOM_MOVEMENT
 
 
 gym.logger.set_level(40)

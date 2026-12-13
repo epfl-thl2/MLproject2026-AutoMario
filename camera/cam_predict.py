@@ -17,7 +17,6 @@ from __future__ import division
 
 import argparse
 import os
-import pickle
 import sys
 import time
 from collections import deque
@@ -38,7 +37,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from environment import RunningMeanStd, process_frame  # noqa: E402
+from jump_model.environment import load_obs_rms, process_frame  # noqa: E402
 from camera.model_loader import load_policy  # noqa: E402
 from camera.narrator import Narrator, SignalLogger, add_narrator_args  # noqa: E402
 from camera.narrator.audio import pan_sound  # noqa: E402
@@ -57,13 +56,6 @@ def resolve_path(path_str):
     if root_candidate.exists():
         return root_candidate
     return path
-
-
-def load_obs_rms(rms_path):
-    """Load saved RunningMeanStd stats from test_env_data/obs_rms.pkl."""
-    _ = RunningMeanStd  # Keep environment.RunningMeanStd referenced for pickle.
-    with open(rms_path, "rb") as f:
-        return pickle.load(f)
 
 
 def has_a(actions, action_id):
@@ -86,7 +78,7 @@ def make_tone(mix_freq, mix_ch, seconds, hz, hz_end=None, vol=0.10, fade_ms=4):
     return pygame.sndarray.make_sound(np.ascontiguousarray(data))
 
 
-def preprocess_obs(nes_rgb, frame_stack, obs_rms=None, denoise=False, hist_lut=None):
+def preprocess_obs(nes_rgb, frame_stack, obs_rms=None, denoise=False, emu_stats=None):
     """Convert a 256x240 RGB frame into a normalized (1, 4, 80, 80) float32 array."""
     frame_in = nes_rgb
     if denoise:
@@ -94,9 +86,11 @@ def preprocess_obs(nes_rgb, frame_stack, obs_rms=None, denoise=False, hist_lut=N
 
     gray_80 = process_frame(frame_in)
 
-    if hist_lut is not None:
-        idx = np.clip(np.rint(gray_80), 0, 255).astype(np.uint8)
-        gray_80 = hist_lut[idx].astype(np.float32)
+    ## TODO: remove this, maybe no need later
+    if emu_stats is not None:
+        target_mean, target_std = emu_stats[0], emu_stats[1]
+        gray_80 = (gray_80 - gray_80.mean()) * (target_std / (gray_80.std() + 1e-6)) + target_mean
+        gray_80 = np.clip(gray_80, 0.0, 255.0).astype(np.float32)
 
     if len(frame_stack) == 0:
         for _ in range(frame_stack.maxlen):
@@ -131,7 +125,7 @@ def init_hidden(hidden_size, gpu_id):
     return hx, cx
 
 
-def build_preview(nes_bgr, gray_80, actions, action_id, cue_active, fps, cam_fps):
+def build_preview(nes_bgr, gray_80, actions, action_id, cue_active, fps, cam_fps, ground_info=None):
     nes_big = cv2.resize(nes_bgr, (512, 480), interpolation=cv2.INTER_NEAREST)
     model_vis = cv2.resize(
         np.clip(gray_80, 0, 255).astype(np.uint8),
@@ -148,11 +142,16 @@ def build_preview(nes_bgr, gray_80, actions, action_id, cue_active, fps, cam_fps
     cue_text = "HOLD JUMP (A)" if cue_active else "RELEASE"
     cue_color = (0, 255, 0) if cue_active else (180, 180, 180)
 
-    cv2.putText(canvas, f"Action: {buttons}", (522, 280), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (255, 255, 255), 2)
-    cv2.putText(canvas, f"Cue   : {cue_text}", (522, 320), cv2.FONT_HERSHEY_SIMPLEX, 0.65, cue_color, 2)
-    cv2.putText(canvas, f"Steps/s: {fps:.1f} (target 15)", (522, 360), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1)
-    cv2.putText(canvas, f"Cam fps: {cam_fps:.1f}", (522, 390), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1)
-    cv2.putText(canvas, "Q/ESC: quit  R: reset", (522, 440), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (180, 180, 180), 1)
+    cv2.putText(canvas, f"Action: {buttons}", (522, 275), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (255, 255, 255), 2)
+    cv2.putText(canvas, f"Cue   : {cue_text}", (522, 310), cv2.FONT_HERSHEY_SIMPLEX, 0.65, cue_color, 2)
+    if ground_info is not None:
+        is_ground, p_ground = ground_info
+        g_text = f"Ground: {'YES' if is_ground else 'AIR'} ({p_ground:.2f})"
+        g_color = (0, 220, 255) if is_ground else (120, 160, 255)
+        cv2.putText(canvas, g_text, (522, 345), cv2.FONT_HERSHEY_SIMPLEX, 0.6, g_color, 2)
+    cv2.putText(canvas, f"Steps/s: {fps:.1f} (target 15)", (522, 380), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1)
+    cv2.putText(canvas, f"Cam fps: {cam_fps:.1f}", (522, 410), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1)
+    cv2.putText(canvas, "Q/ESC: quit  R: reset", (522, 450), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (180, 180, 180), 1)
     return canvas
 
 
@@ -187,9 +186,9 @@ def parse_args():
     parser.add_argument("--no-rms", action="store_true", help="disable obs_rms normalization")
     parser.add_argument("--denoise", action="store_true", help="apply mild bilateral filter before process_frame")
     parser.add_argument(
-        "--hist-lut",
+        "--emu-stats",
         default=None,
-        help="optional path to 256-entry histogram matching LUT .npy (e.g. cam_to_emu_lut.npy)",
+        help="optional path to [mean, std] .npy file (e.g. emu_stats.npy) for linear contrast matching",
     )
     # --- cue & audio settings (matching human_play.py)
     parser.add_argument(
@@ -203,6 +202,17 @@ def parse_args():
         type=int,
         default=256,
         help="mixer buffer in samples (256 = ~6 ms; use 512 if audio crackles)",
+    )
+    parser.add_argument(
+        "--ground-model",
+        default=None,
+        help="optional MobileNetV3 ground detector .pt (gates mid-air starts and stops beep on landing)",
+    )
+    parser.add_argument(
+        "--ground-thresh",
+        type=float,
+        default=0.5,
+        help="probability threshold for classifying Mario as on_ground (default: 0.5)",
     )
     parser.add_argument("--no-display", action="store_true", help="run headless without OpenCV preview")
     parser.add_argument("--log", action="store_true", help="print live cue events")
@@ -241,15 +251,16 @@ def main():
             raise FileNotFoundError(f"obs_rms stats not found: {rms_path} (use --no-rms to skip)")
         obs_rms = load_obs_rms(rms_path)
 
-    hist_lut = None
-    if args.hist_lut:
-        lut_path = resolve_path(args.hist_lut)
-        if not lut_path.exists():
-            raise FileNotFoundError(f"Histogram LUT not found: {lut_path}")
-        hist_lut = np.load(lut_path)
-        if hist_lut.shape != (256,):
-            raise ValueError(f"Expected 256-element LUT, got shape {hist_lut.shape}")
-        print(f"Loaded histogram LUT: {lut_path}")
+    ## TODO: remove this, maybe no need later
+    emu_stats = None
+    if args.emu_stats:
+        stats_path = resolve_path(args.emu_stats)
+        if not stats_path.exists():
+            raise FileNotFoundError(f"Emulator stats not found: {stats_path}")
+        emu_stats = np.load(stats_path)
+        if emu_stats.shape != (2,):
+            raise ValueError(f"Expected 2-element [mean, std] array, got shape {emu_stats.shape}")
+        print(f"Loaded emu_stats: mean={emu_stats[0]:.1f}, std={emu_stats[1]:.1f}")
 
     # ------------------------------------------------------------------- model
     # Number of actions + hidden size are read from the checkpoint, so the same
@@ -264,6 +275,11 @@ def main():
     sig_log = SignalLogger(log_path) if log_path else None
     if sig_log:
         print(f"Logging signals to {log_path}")
+    ground_detector = None
+    if args.ground_model:
+        from object_detection.predictor import GroundDetector
+
+        ground_detector = GroundDetector(resolve_path(args.ground_model), gpu_id=args.gpu_id)
 
     # ------------------------------------------------------------------ sounds
     #pygame.mixer.pre_init(44100, -16, 2, args.audio_buffer)
@@ -292,7 +308,9 @@ def main():
 
     cue_active = False
     cue_steps = 0
+    cue_was_in_air = False
     wait_release = False
+    ground_info = None
 
     advised_action = 0
     last_said = ""
@@ -330,7 +348,7 @@ def main():
                 # 2) Convert BGR -> RGB like gym and preprocess to (1, 4, 80, 80)
                 nes_rgb = cv2.cvtColor(nes_bgr, cv2.COLOR_BGR2RGB)
                 obs, last_gray_80 = preprocess_obs(
-                    nes_rgb, frame_stack, obs_rms=obs_rms, denoise=args.denoise, hist_lut=hist_lut
+                    nes_rgb, frame_stack, obs_rms=obs_rms, denoise=args.denoise, emu_stats=emu_stats
                 )
                 obs_tensor = torch.from_numpy(obs)
                 if args.gpu_id >= 0:
@@ -340,25 +358,41 @@ def main():
                 advised_action, value, logit, hx, cx = policy(model, obs_tensor, hx, cx)
                 advise_jump = has_a(actions, advised_action)
 
+                if ground_detector is not None:
+                    on_ground, p_ground = ground_detector.predict(nes_rgb, thresh=args.ground_thresh)
+                    ground_info = (on_ground, p_ground)
+                else:
+                    on_ground = True
+
                 if not advise_jump:
                     wait_release = False
 
                 # 4) Play tone continuously while player should hold jump ('A')
                 if not cue_active:
-                    if advise_jump and not wait_release:
+                    if advise_jump and not wait_release and on_ground:
                         ch_cue.play(snd_hold, loops=-1)
                         cue_active = True
                         cue_steps = 0
+                        cue_was_in_air = False
                         if args.log:
                             print(f"CUE START at step={step_count} action={actions[advised_action]}", flush=True)
                 else:
                     cue_steps += 1
-                    if (not advise_jump) or cue_steps >= args.max_cue_steps:
+                    if ground_detector is not None and not on_ground:
+                        cue_was_in_air = True
+                    landed = ground_detector is not None and cue_was_in_air and on_ground
+                    if (not advise_jump) or landed or cue_steps >= args.max_cue_steps:
                         ch_cue.fadeout(15)
                         cue_active = False
+                        cue_was_in_air = False
                         wait_release = advise_jump
                         if args.log:
-                            reason = "timeout" if advise_jump else "release"
+                            if landed:
+                                reason = "landed"
+                            elif advise_jump:
+                                reason = "timeout"
+                            else:
+                                reason = "release"
                             print(f"CUE STOP  at step={step_count} (held {cue_steps} steps, {reason})", flush=True)
 
                 # 5) Narrator: events + commentary in the other ear (never starts over a cue)
@@ -382,9 +416,11 @@ def main():
                 last_time = now
 
             if not args.no_display:
-                preview = build_preview(nes_bgr, last_gray_80, actions, advised_action, cue_active, fps, cam_fps)
+                preview = build_preview(
+                    nes_bgr, last_gray_80, actions, advised_action, cue_active, fps, cam_fps, ground_info=ground_info
+                )
                 if last_said:
-                    cv2.putText(preview, last_said[:34], (522, 415), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (120, 200, 255), 1)
+                    cv2.putText(preview, last_said[:34], (522, 430), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (120, 200, 255), 1)
                 cv2.imshow("Mario Camera - live cues (Q/ESC to quit)", preview)
                 key = cv2.waitKey(1) & 0xFF
                 if key in (ord("q"), 27):
@@ -396,6 +432,7 @@ def main():
                     pygame.mixer.stop()
                     cue_active = False
                     cue_steps = 0
+                    cue_was_in_air = False
                     wait_release = False
                     if args.log:
                         print("RESET LSTM state and frame stack", flush=True)

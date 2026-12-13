@@ -3,14 +3,21 @@ import os
 
 os.environ["OMP_NUM_THREADS"] = "1"
 import argparse
+import sys
+from pathlib import Path
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
 import torch
 import torch.multiprocessing as mp
-from environment import mario_env, STAGE_LIST
-from utils import read_config
-from model import MarioNET
-from train import train
-from test import test
-from shared_optim import SharedRMSprop, SharedAdam
+from jump_model.environment import mario_env, STAGE_LIST
+from jump_model.utils import read_config
+from jump_model.model import MarioNET
+from jump_model.train import train
+from jump_model.test import test
+from jump_model.shared_optim import SharedRMSprop, SharedAdam
 import time
 import json
 import csv

@@ -4,10 +4,10 @@ import os
 os.environ["OMP_NUM_THREADS"] = "1"
 from setproctitle import setproctitle as ptitle
 import torch
-from environment import mario_env, STAGE_LIST
-from utils import setup_logger
-from model import MarioNET
-from player_util import Agent
+from jump_model.environment import mario_env, STAGE_LIST
+from jump_model.utils import setup_logger
+from jump_model.model import MarioNET
+from jump_model.player_util import Agent
 from torch.autograd import Variable
 import time
 import logging

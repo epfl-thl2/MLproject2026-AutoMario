@@ -14,7 +14,6 @@ back to neutral "retry" lines on that level).
 import argparse
 import json
 import os
-import pickle
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -29,7 +28,7 @@ import torch  # noqa: E402
 from camera.model_loader import load_policy  # noqa: E402
 from camera.narrator.events import DEFAULTS, LEVELS_FILE  # noqa: E402
 from camera.narrator.signals import SignalTracker  # noqa: E402
-from environment import CUSTOM_MOVEMENT, NormalizedEnv, RunningMeanStd, mario_env  # noqa: E402
+from jump_model.environment import CUSTOM_MOVEMENT, NormalizedEnv, RunningMeanStd, load_obs_rms, mario_env  # noqa: E402
 
 ALL_LEVELS = [f"{w}-{s}" for w in range(1, 9) for s in range(1, 5)]
 
@@ -89,8 +88,7 @@ def main():
     model, actions, hidden = load_policy(a.model, -1)
     model.eval()
     _ = RunningMeanStd
-    with open(a.rms_path, "rb") as f:
-        obs_rms = pickle.load(f)
+    obs_rms = load_obs_rms(a.rms_path)  # handles pickles saved before environment.py moved
 
     out = Path(a.out)
     table = json.loads(out.read_text()) if out.exists() else {}

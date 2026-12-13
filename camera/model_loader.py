@@ -22,8 +22,8 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from environment import ACTIONS_BY_SIZE  # noqa: E402
-from model import MarioNET  # noqa: E402
+from jump_model.environment import ACTIONS_BY_SIZE  # noqa: E402
+from jump_model.model import MarioNET  # noqa: E402
 
 
 def _unwrap_state_dict(ckpt):
