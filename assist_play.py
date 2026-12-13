@@ -244,7 +244,9 @@ def main():
     torch.manual_seed(0)
 
     # ------------------------------------------------------------------ env
-    env = mario_env(args.env, args)
+    # assist_play applies --delay itself (autoplay only, see delay_queue), so the env must not add
+    # the training HumanNoise delay on top: that would delay the human player's keys too.
+    env = mario_env(args.env, argparse.Namespace(**{**vars(args), "delay": None}))
     base = env.unwrapped
 
     noop = find_wrapper(env, NoopResetEnv)

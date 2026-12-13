@@ -4,7 +4,7 @@ import sys
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from jump_model.environment import process_frame
 
-SOURCE = 1 # 0 = first camera; or a URL like "http://192.168.1.20:8080/video" for a phone app
+SOURCE = 0 # 0 = first camera; or a URL like "http://192.168.1.20:8080/video" for a phone app
 W, H = 256, 240
 WIN_W, WIN_H = 960, 540 # starting window size; the windows can also be dragged to resize
 

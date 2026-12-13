@@ -126,6 +126,8 @@ def mario_env(env_id, args):
     env = JoypadSpace(env, ACTION_SETS[getattr(args, "action_set", "full")])
     delay = getattr(args, "delay", None)
     if delay:
+        if isinstance(delay, int):
+            delay = [delay]
         if len(delay) == 1:
             delay = (delay[0], delay[0])
         env = HumanNoise(env, delay_range=tuple(delay[:2]))
