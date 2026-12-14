@@ -1,6 +1,6 @@
-# Mario Assist: Super Mario Bros for blind players
+# AutoMario: Super Mario Bros for blind players
 
-Mario Assist lets a blind or visually impaired player play **level 1-1 of Super Mario Bros** with
+AutoMario lets a blind or visually impaired player play **level 1-1 of Super Mario Bros** with
 headphones:
 
 - **Left ear: the guide.** A reinforcement-learning agent watches the game and plays a tone while
@@ -40,7 +40,7 @@ macOS (`xcode-select --install`), `build-essential` on Linux. Keep `numpy<2`: th
 ## Run
 
 ```bash
-python mario_assist.py
+python automario.py
 ```
 
 One window opens. Choose who plays:
@@ -211,7 +211,7 @@ training. Everything happens offline, once: the game then just plays the rendere
    ```bash
    python tools/render_lines.py --backend chatterbox --voice alex
    ```
-5. **Start `python mario_assist.py`** and pick **Alex** in the Voice list.
+5. **Start `python automario.py`** and pick **Alex** in the Voice list.
 
 You can change or add lines in `camera/narrator/lines.yaml`; re-running `render_lines.py` only renders
 what changed. Our voices are imitations and only resemble their inspirations; please only clone voices
@@ -220,7 +220,7 @@ of people who agree to it.
 ## Repository layout
 
 ```
-mario_assist.py          the app (python mario_assist.py)
+automario.py             the app (python automario.py)
 app/                     app: menus and panel (main.py, ui.py), shared assistant logic (assistant.py),
                          emulator and camera sources (sources.py), guide tones (audio.py)
 jump_model/              A3C training code and environment (based on SuperMarioRL)
@@ -234,5 +234,5 @@ test_env_data/           frame normalisation statistics from training
 ```
 
 To check the narrator against the emulator's ground truth, record a run with
-`python mario_assist.py --log-csv run.csv` and analyse it with `python tools/eval_events.py run.csv`
+`python automario.py --log-csv run.csv` and analyse it with `python tools/eval_events.py run.csv`
 or `python tools/plot_signals.py run.csv`.

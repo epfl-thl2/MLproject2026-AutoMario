@@ -1,5 +1,5 @@
 """
-Plot a narrator signal log (from: python mario_assist.py --log-csv run.csv) and print
+Plot a narrator signal log (from: python automario.py --log-csv run.csv) and print
 the statistics needed to pick thresholds for the next phases.
 
     python tools/plot_signals.py logs/emu_signals_20261210_230000.csv

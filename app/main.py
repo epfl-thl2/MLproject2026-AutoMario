@@ -1,5 +1,5 @@
 """
-The Mario Assist app: one window for everything.
+The AutoMario app: one window for everything.
 
   Menu  ->  "I play (with guidance)"        -> Emulator | Camera (pick camera -> calibrate) -> play
             "The model plays like a human"  -> emulator, reduced 3-action model + reaction delay
@@ -86,7 +86,7 @@ def keyboard_byte():
 
 class App:
     def __init__(self, test=None):
-        pygame.display.set_caption("Mario Assist")
+        pygame.display.set_caption("AutoMario")
         self.win = pygame.display.set_mode((W, H))
         self.clock = pygame.time.Clock()
         self.s = load_settings()
@@ -108,6 +108,8 @@ class App:
 
     def model_path(self):
         key = self.model_key()
+        if key == "model_self":  # always the original model: it is the only one that plays every level
+            return MODELS[key]
         return self.s["models"].get(key) or MODELS[key]
 
     def title(self, text, sub=None):
@@ -183,7 +185,7 @@ class App:
                 self.source = None if who == "human" else "emulator"
                 self.go("source" if who == "human" else "play")
             return f
-        self._menu("Mario Assist", "Super Mario Bros 1-1 with audio guidance for blind players", [
+        self._menu("AutoMario", "Super Mario Bros 1-1 with audio guidance for blind players", [
             ("I play, with guidance", "Jump cues in one ear, commentary in the other", pick("human")),
             ("The model plays like a human", f"Reduced 3-action model, every press {HUMAN_DELAY_MS} ms late like a human",
              pick("model_human")),
@@ -381,14 +383,17 @@ class App:
             ui.Slider("Callout volume", 0.0, 1.0, getter("obs_volume"), setter("obs_volume")),
             ui.Header("Model"),
             ui.Choice("Jump model", models, self.model_path, model_set),
+            ui.Label("Jump model: original, 10 actions (fixed)"),
             ui.Label(f"Reaction delay: {HUMAN_DELAY_STEPS} steps = {HUMAN_DELAY_MS} ms (fixed)"),
             ui.Choice("Level", [(lv, lv) for lv in LEVELS], getter("level"), level_set),
             ui.Toggle("Denoise camera", getter("denoise"), setter("denoise")),
         ]
         w[7].visible = w[8].visible = w[9].visible = w[10].visible = w[6].visible = narr
         w[11].visible = w[12].visible = w[13].visible = w[14].visible = obst
-        w[17].visible = w[18].visible = lambda: self.who == "model_human"
-        w[19].visible = lambda: cam
+        w[16].visible = lambda: self.who != "model_self"
+        w[17].visible = lambda: self.who == "model_self"
+        w[18].visible = w[19].visible = lambda: self.who == "model_human"
+        w[20].visible = lambda: cam
         return ui.Panel(pygame.Rect(PANEL.x + 16, PANEL.y + 142, PANEL.w - 32, PANEL.h - 150), w, gap=3)
 
     def play_buttons(self):

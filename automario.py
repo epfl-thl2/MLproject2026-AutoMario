@@ -1,7 +1,7 @@
 """
-Mario Assist - Super Mario Bros 1-1 with audio guidance for blind players.
+AutoMario - Super Mario Bros 1-1 with audio guidance for blind players.
 
-    python mario_assist.py
+    python automario.py
 
 One window: choose who plays (you with guidance, the model like a human, or the model alone)
 and where (this computer's emulator, or your own screen filmed by a camera). Everything else
