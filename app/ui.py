@@ -168,6 +168,20 @@ class Slider(Widget):
         pygame.draw.circle(surf, FG, (x, tr.centery), 8)
 
 
+class Label(Widget):
+    """A line of (possibly changing) information text."""
+    h = 26
+
+    def __init__(self, text):
+        super().__init__()
+        self.text = text
+        self.rect.h = self.h
+
+    def draw(self, surf):
+        t = self.text() if callable(self.text) else self.text
+        surf.blit(font(15).render(t, True, MUTED), (self.rect.x, self.rect.y + 5))
+
+
 class Header(Widget):
     h = 26
 

@@ -48,7 +48,7 @@ One window opens. Choose who plays:
 | Choice | What happens |
 |---|---|
 | **I play, with guidance** | You play with the keyboard (arrows move, Z or Space jump, X run). Choose **on this computer** (emulator) or **on my own screen, through a camera** |
-| **The model plays like a human** | The reduced 3-action model plays in the emulator, with a human reaction delay on its button presses. You hear exactly the cues a player would get, and see what following them leads to |
+| **The model plays like a human** | The reduced 3-action model plays in the emulator, and every button press happens **267 ms late** (4 decisions), like a human reacting to the tone. You hear exactly the cues a player would get and see what following them leads to. Pick any level in the panel |
 | **The model plays by itself** | The original SuperMarioRL model (all 10 actions, no delay) plays the **whole game**, level after level. This shows what the agent can do without a human in the loop |
 
 **Camera setup** (first time only): pick your camera, show level 1-1 on your screen, press **Capture**,
@@ -66,7 +66,7 @@ The calibration is saved and reused next time; use **Recalibrate** if the camera
 - **Narrator**: on/off, voice (Mario-inspired, Vader-inspired, Ola-inspired, or a mix), how much it
   talks, volume
 - **Obstacle callouts**: on/off, minimum confidence, volume
-- **Jump model**, the **reaction delay** (model plays like a human) and **denoise** (camera)
+- **Jump model**, the **level** (model plays like a human) and **denoise** (camera)
 
 Settings are remembered in `settings.json`. **P** pauses, **Esc** goes back to the menu.
 
@@ -90,7 +90,7 @@ human can follow it by ear:
    and pressing several buttons at once, which nobody can be told by sound in real time. Our models only
    choose between **NOOP, right, right+A**. The tone simply means "hold A", and you hold right all the time.
 2. **Reaction delay.** A human needs time to react to a tone. During training, every action is executed
-   **4 steps (about 270 ms) late** (`--delay 4`), so the agent learns to ask for jumps early enough for
+   **4 steps (267 ms) late** (`--delay 4`), so the agent learns to ask for jumps early enough for
    a person to react.
 
 Trained models in `trained_models/`:
@@ -111,8 +111,9 @@ gets past at all, always at the same spot: 1-3 and 5-3 (long jumps between float
 4-3 and 6-4. These very likely need a running jump (B), which our action space leaves out. More
 fundamentally, the later levels need long, precise sequences of jumps with very little time between
 them: a blind player cannot follow that from a single tone in real time, however good the agent is.
-Level 1-1 is where the guidance is actually followable, so guided play is limited to 1-1 (only
-*the model plays by itself* runs the whole game).
+Level 1-1 is where the guidance is actually followable, so guided play is limited to 1-1. To see
+how the models do elsewhere, *the model plays like a human* can be started on any level, and *the
+model plays by itself* runs the whole game.
 
 Training (from the repository root):
 

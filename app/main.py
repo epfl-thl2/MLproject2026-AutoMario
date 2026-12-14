@@ -26,6 +26,11 @@ BAR_Y = 662  # buttons under the game
 VIEW = pygame.Rect(20, 115, 760, 585)  # camera picture on the setup screens
 PANEL = pygame.Rect(800, 20, 360, 680)
 STEP_S = 4 / 60  # one decision every 4 emulator frames, like in training
+# "The model plays like a human": every model action is executed this many decisions late,
+# the same delay the 3-action models were trained with (--delay 4).
+HUMAN_DELAY_STEPS = 4
+HUMAN_DELAY_MS = round(HUMAN_DELAY_STEPS * STEP_S * 1000)  # 267 ms
+LEVELS = [f"{w}-{s}" for w in range(1, 9) for s in range(1, 5)]
 
 MODELS = {
     # mode -> (default model, description)
@@ -46,7 +51,7 @@ DEFAULTS = {
     "narrator": True, "voice": "mix", "chatty": "normal", "voice_volume": 0.9,
     "callouts": True, "obs_conf": 0.75, "obs_volume": 1.0,
     "ground": "ram", "swap_ears": False,
-    "delay": 4, "denoise": False, "camera": 0, "models": {},
+    "level": "1-1", "denoise": False, "camera": 0, "models": {},
 }
 
 
@@ -180,7 +185,8 @@ class App:
             return f
         self._menu("Mario Assist", "Super Mario Bros 1-1 with audio guidance for blind players", [
             ("I play, with guidance", "Jump cues in one ear, commentary in the other", pick("human")),
-            ("The model plays like a human", "Reduced 3-action model with a human reaction delay", pick("model_human")),
+            ("The model plays like a human", f"Reduced 3-action model, every press {HUMAN_DELAY_MS} ms late like a human",
+             pick("model_human")),
             ("The model plays by itself", "The original full model plays the whole game, all levels, no delay",
              pick("model_self")),
         ], back=lambda: setattr(self, "running", False), back_label="Quit")
@@ -339,6 +345,10 @@ class App:
         def getter(key):
             return lambda: s[key]
 
+        def level_set(v):
+            s["level"] = v
+            self.change_level = True
+
         def model_set(v):
             s["models"][self.model_key()] = v
             self.reload_model = True
@@ -371,13 +381,14 @@ class App:
             ui.Slider("Callout volume", 0.0, 1.0, getter("obs_volume"), setter("obs_volume")),
             ui.Header("Model"),
             ui.Choice("Jump model", models, self.model_path, model_set),
-            ui.Slider("Reaction delay", 0, 8, getter("delay"), setter("delay"), step=1, fmt="{:.0f} steps"),
+            ui.Label(f"Reaction delay: {HUMAN_DELAY_STEPS} steps = {HUMAN_DELAY_MS} ms (fixed)"),
+            ui.Choice("Level", [(lv, lv) for lv in LEVELS], getter("level"), level_set),
             ui.Toggle("Denoise camera", getter("denoise"), setter("denoise")),
         ]
         w[7].visible = w[8].visible = w[9].visible = w[10].visible = w[6].visible = narr
         w[11].visible = w[12].visible = w[13].visible = w[14].visible = obst
-        w[17].visible = lambda: self.who == "model_human"
-        w[18].visible = lambda: cam
+        w[17].visible = w[18].visible = lambda: self.who == "model_human"
+        w[19].visible = lambda: cam
         return ui.Panel(pygame.Rect(PANEL.x + 16, PANEL.y + 142, PANEL.w - 32, PANEL.h - 150), w, gap=3)
 
     def play_buttons(self):
@@ -476,7 +487,7 @@ class App:
 
     def screen_play(self):
         self.level = "1-1"
-        self.dirty = self.reload_model = self.restart = self.mark_start = False
+        self.dirty = self.reload_model = self.restart = self.mark_start = self.change_level = False
         self.last_said = ""
         panel, buttons = self.build_panel(), self.play_buttons()
         try:
@@ -531,10 +542,14 @@ class App:
                 self.clock.tick(60)
             return byte
 
-        whole_game = self.who == "model_self"  # the original model plays every level, the others only 1-1
-        src = EmulatorSource(frame_hook, level=None if whole_game else "1-1")
+        # the original model plays the whole game; "like a human" plays the level picked in the panel;
+        # guided play is level 1-1
+        whole_game = self.who == "model_self"
+        self.level = self.s["level"] if self.who == "model_human" else "1-1"
+        src = EmulatorSource(frame_hook, level=None if whole_game else self.level)
         obs = src.reset()
-        self.level = "1-1"
+        if self.level != "1-1":
+            assistant.new_level(self.level, src.screen)
         log = None
         if self.test.get("log_csv"):
             from camera.narrator.logger import SignalLogger
@@ -544,6 +559,15 @@ class App:
         try:
             while self.running and not self.next_screen:
                 assistant = self._apply_changes(assistant)
+                if self.change_level:  # another level was picked in the panel
+                    src.close()
+                    self.level = self.s["level"]
+                    src = EmulatorSource(frame_hook, level=self.level)
+                    obs = src.reset()
+                    assistant.reset()
+                    assistant.new_level(self.level, src.screen)
+                    delay.clear()
+                    self.change_level = False
                 if self.restart:
                     obs = src.reset()
                     assistant.reset()
@@ -557,7 +581,7 @@ class App:
                     stats["said"] += 1
                 st["hud"] = hud
                 if model_plays:
-                    d = self.s["delay"] if self.who == "model_human" else 0
+                    d = HUMAN_DELAY_STEPS if self.who == "model_human" else 0
                     delay.append(buttons_to_byte(assistant.actions[hud["action"]]))
                     st["byte"] = delay.popleft() if len(delay) > d else 0
                 obs, done, info = src.step()
