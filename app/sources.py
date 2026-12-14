@@ -85,8 +85,8 @@ class EmulatorSource:
         self.env.close()
 
 
-def probe_cameras(max_index=4):
-    """Indices of cameras that open and deliver a frame."""
+def probe_cameras(max_index=10):
+    """Indices of cameras that open and deliver a frame (DroidCam on Linux is often number 10)."""
     found = []
     for i in range(max_index + 1):
         cap = cv2.VideoCapture(i)

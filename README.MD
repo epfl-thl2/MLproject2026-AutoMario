@@ -3,11 +3,10 @@
 AutoMario lets a blind or visually impaired player play **level 1-1 of Super Mario Bros** with
 headphones:
 
-- **Left ear: the guide.** A reinforcement-learning agent watches the game and plays a tone while
-  you should **hold jump**. Tone on = hold A, tone off = let go.
+- **Left ear: the guide.** A neural network trained with reinforcement learning looks at the game screen and decides, 15 times per second, what it would press. Whenever its choice includes jump, you hear a tone: tone on = hold jump, tone off = let go. The right arrow key to move must always be held. 
 - **Right ear: the commentary.** Either a **narrator** that reacts to your run like a sports
-  commentator ("Ooh, so close!", "New personal best!"), or **obstacle callouts** that name the goomba,
-  pipe or hole coming up.
+  commentator or **obstacle callouts** that name the goomba,
+  pipe or hole coming up, you pick whichever floats your boat! 
 
 It works with the game running in an emulator on your computer, or with **any screen you already
 play on**: point a camera at it and the agent watches through the camera. No access to the game's
@@ -18,14 +17,25 @@ This is an EPFL Machine Learning (CS-433) project.
 ## Credits
 
 The jump model and its training code (`jump_model/`) are built on
-[**SuperMarioRL** by David Griffis (dgriff777)](https://github.com/dgriff777/SuperMarioRL)
-(MIT license, see `jump_model/LICENSE`). It trains one A3C agent ("A3G": each worker's network runs
+[**SuperMarioRL** by David Griffis (dgriff777)](https://github.com/dgriff777/SuperMarioRL). It trains one A3C agent ("A3G": each worker's network runs
 on the GPU and updates a shared model on the CPU without locks) that plays all 32 levels. We used its
-pretrained model as a starting point and changed the action space, the training and everything around it.
+pretrained model as a starting point and simplified the action space, made sure the agent was able to output earlier decisions to take into account human reaction time and made it robust to camera noise.
 
 ## Install
 
-Python 3.9 to 3.11. A virtual environment or conda environment is recommended.
+**Python 3.9, 3.10 or 3.11.** Python 3.12 and newer do not work: the old `gym` version the game
+environment needs uses `distutils`, which 3.12 removed. A virtual environment or conda environment is
+recommended.
+
+**A C++ compiler, once, before installing.** The NES emulator (`nes-py`) has no ready-made package so pip compiles it on your machine.
+
+| System | Install first |
+|---|---|
+| macOS (Apple Silicon and Intel) | Xcode Command Line Tools: `xcode-select --install` |
+| Linux (Debian/Ubuntu) | `sudo apt install build-essential` |
+| Windows | [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/), workload "Desktop development with C++" |
+
+Then:
 
 ```bash
 git clone https://github.com/epfl-thl2/MLproject2026-AutoMario.git
@@ -33,9 +43,9 @@ cd MLproject2026-AutoMario
 pip install -r requirements.txt
 ```
 
-`nes-py` compiles a small C++ extension, so you need a C++ compiler: Xcode Command Line Tools on
-macOS (`xcode-select --install`), `build-essential` on Linux. Keep `numpy<2`: the old `gym` and
-`nes-py` versions the game environment needs do not work with NumPy 2.
+Notes:
+- Keep `numpy<2`: the old `gym` and `nes-py` versions do not work with NumPy 2.
+- On **macOS**, the first time you use a camera, allow your Terminal (or editor) to use it (see below).
 
 ## Run
 
@@ -50,6 +60,24 @@ One window opens. Choose who plays:
 | **I play, with guidance** | You play with the keyboard (arrows move, Z or Space jump, X run). Choose **on this computer** (emulator) or **on my own screen, through a camera** |
 | **The model plays like a human** | The reduced 3-action model plays in the emulator, and every button press happens **267 ms late** (4 decisions), like a human reacting to the tone. You hear exactly the cues a player would get and see what following them leads to. Pick any level in the panel |
 | **The model plays by itself** | The original SuperMarioRL model (all 10 actions, no delay) plays the **whole game**, level after level. This shows what the agent can do without a human in the loop |
+
+**Connecting a camera.** Any camera your computer sees as a webcam works: a USB webcam, or a phone.
+The app lists every camera it finds. The camera films the screen you play on, so put it on a stand or
+tripod, facing the screen, with the whole game picture in view.
+
+- **iPhone + Mac: Continuity Camera, nothing to install.** Needs iOS 16+ on an iPhone XR or newer,
+  macOS Ventura 13+, and both devices signed in to the same Apple Account with Wi-Fi and Bluetooth
+  on. Mount the iPhone (locked, landscape, rear camera towards the screen) near the Mac. It then shows up
+  as a camera, wirelessly or over USB.
+- **Android:** install the **DroidCam** app on the phone and the DroidCam client on the computer.
+  The client exists for **Windows and Linux**; connect over Wi-Fi or USB, and the phone appears as a
+  webcam. On a Mac, use a webcam app with a macOS client instead, such as Camo or Iriun.
+  Phones with **Android 14 or later** often need no app at all.
+- **macOS:** the first time, allow the Terminal (or your editor) to use the camera, under System
+  Settings > Privacy & Security > Camera.
+
+The app uses the camera image as your computer sees it. A phone camera app that only streams to a web
+address is not enough: it has to appear as a webcam.
 
 **Camera setup** (first time only): pick your camera, show level 1-1 on your screen, press **Capture**,
 then click the four corners of the game picture (top-left, top-right, bottom-right, bottom-left).
