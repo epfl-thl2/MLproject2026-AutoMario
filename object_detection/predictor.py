@@ -20,7 +20,6 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_OBSTACLE_MODEL = ROOT_DIR / "trained_models" / "obst_detection" / "obstacle_mobilenet.pt"
 DEFAULT_GROUND_MODEL = ROOT_DIR / "trained_models" / "ground_detection" / "ground_mobilenet.pt"
 DEFAULT_SOUNDS_DIR = ROOT_DIR / "sounds"
-AUDIO_MODES = ("copilot", "voice-jump", "voice-only", "beep-only")
 AUDIO_EXTENSIONS = (".wav", ".mp3", ".ogg", ".m4a")
 
 
@@ -299,22 +298,6 @@ def load_obstacle_sounds(sounds_dir, classes, volume=1.0):
     return sounds
 
 
-def make_temp_beep_wav(seconds=2.0, hz=700, volume=0.10, sample_rate=44100):
-    """Create a temporary 700 Hz square-wave WAV for the subprocess fallback player."""
-    n = max(int(sample_rate * seconds), 2)
-    wave_data = np.sign(np.sin(2 * np.pi * hz * np.arange(n) / sample_rate))
-    pcm = (wave_data * volume * 32767).astype(np.int16)
-    stereo = np.column_stack([pcm, pcm])
-    tmp = tempfile.NamedTemporaryFile(prefix="mario_beep_", suffix=".wav", delete=False)
-    tmp.close()
-    with wave.open(tmp.name, "wb") as wf:
-        wf.setnchannels(2)
-        wf.setsampwidth(2)
-        wf.setframerate(sample_rate)
-        wf.writeframes(np.ascontiguousarray(stereo).tobytes())
-    return Path(tmp.name)
-
-
 class SubprocessAudioChannel:
     """Non-blocking fallback channel using paplay / pw-play / aplay when pygame.mixer is unavailable."""
 
@@ -349,15 +332,14 @@ class SubprocessAudioChannel:
 
 
 class ObstacleAnnouncer:
-    """Tracks recent obstacle detections (for voice-jump) and debounces early callouts (for copilot / voice-only)."""
+    """Debounces early obstacle voice callouts on a dedicated audio channel."""
 
-    def __init__(self, sounds, channel, conf_thresh=0.75, confirm_steps=2, cooldown_s=1.5, memory_s=0.45):
+    def __init__(self, sounds, channel, conf_thresh=0.75, confirm_steps=2, cooldown_s=1.5):
         self.sounds = sounds
         self.channel = channel
         self.conf_thresh = float(conf_thresh)
         self.confirm_steps = max(1, int(confirm_steps))
         self.cooldown_s = float(cooldown_s)
-        self.memory_s = float(memory_s)
         self.reset()
 
     def reset(self):
@@ -365,24 +347,9 @@ class ObstacleAnnouncer:
         self.streak_count = 0
         self.last_spoken_label = "none"
         self.last_spoken_time = 0.0
-        self.last_seen_label = "none"
-        self.last_seen_time = 0.0
-
-    def observe(self, label, conf):
-        """Record a confident obstacle sighting without playing audio (used by voice-jump)."""
-        if label != "none" and conf >= self.conf_thresh:
-            self.last_seen_label = label
-            self.last_seen_time = time.monotonic()
-
-    def recent_obstacle(self):
-        """Return the most recent confident obstacle within memory_s, or 'none'."""
-        if self.last_seen_label != "none" and (time.monotonic() - self.last_seen_time) <= self.memory_s:
-            return self.last_seen_label
-        return "none"
 
     def update(self, label, conf):
-        """Feed one prediction in copilot / voice-only mode; returns True if an announcement clip was triggered."""
-        self.observe(label, conf)
+        """Feed one prediction; returns True if an announcement clip was triggered."""
         if label == "none" or conf < self.conf_thresh:
             self.streak_label = "none"
             self.streak_count = 0
