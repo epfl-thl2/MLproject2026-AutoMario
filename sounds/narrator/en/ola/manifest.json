@@ -1,0 +1,1071 @@
+{
+ "lang": "en",
+ "voice": "ola",
+ "backend": "cbx",
+ "events": {
+  "session_start": {
+   "priority": 3,
+   "expiry_s": 5,
+   "clips": [
+    {
+     "text": "Welcome, everybody! Mario steps up to the starting line!",
+     "slot": null,
+     "file": "session_start/183ab60a01.wav",
+     "duration": 3.275
+    },
+    {
+     "text": "And we're live! Mario is ready to go!",
+     "slot": null,
+     "file": "session_start/011e599b07.wav",
+     "duration": 3.206
+    },
+    {
+     "text": "Good evening, and welcome to the Mushroom Kingdom!",
+     "slot": null,
+     "file": "session_start/4e4fbbc465.wav",
+     "duration": 4.16
+    }
+   ]
+  },
+  "level_clear": {
+   "priority": 3,
+   "expiry_s": 5,
+   "clips": [
+    {
+     "text": "He's done it! What a run!",
+     "slot": null,
+     "file": "level_clear/10a1f6a705.wav",
+     "duration": 1.639
+    },
+    {
+     "text": "Flag reached! The crowd goes wild!",
+     "slot": null,
+     "file": "level_clear/87788d5c1e.wav",
+     "duration": 2.633
+    },
+    {
+     "text": "Level complete! Absolutely magnificent!",
+     "slot": null,
+     "file": "level_clear/44a564bdc8.wav",
+     "duration": 3.039
+    },
+    {
+     "text": "Down comes the flag! Take a bow!",
+     "slot": null,
+     "file": "level_clear/7cfaded4f9.wav",
+     "duration": 2.421
+    }
+   ]
+  },
+  "quick_death": {
+   "priority": 3,
+   "expiry_s": 4,
+   "cooldown_s": 8,
+   "group": "death",
+   "clips": [
+    {
+     "text": "Ouch! That was quick!",
+     "slot": null,
+     "file": "quick_death/cb231eebb2.wav",
+     "duration": 2.162
+    },
+    {
+     "text": "Oh no, barely out of the gate!",
+     "slot": null,
+     "file": "quick_death/e63bfd9da4.wav",
+     "duration": 1.864
+    },
+    {
+     "text": "Well, that was a short one. Deep breath!",
+     "slot": null,
+     "file": "quick_death/fe5e8656f5.wav",
+     "duration": 2.289
+    }
+   ]
+  },
+  "near_miss": {
+   "priority": 3,
+   "expiry_s": 4,
+   "cooldown_s": 8,
+   "group": "death",
+   "clips": [
+    {
+     "text": "Ooh, so close!",
+     "slot": null,
+     "file": "near_miss/6e77ac5727.wav",
+     "duration": 1.64
+    },
+    {
+     "text": "Argh, just a hair too late!",
+     "slot": null,
+     "file": "near_miss/0005c7b5fa.wav",
+     "duration": 1.461
+    },
+    {
+     "text": "Oh, that one was right on the edge!",
+     "slot": null,
+     "file": "near_miss/08cf9426a7.wav",
+     "duration": 1.707
+    }
+   ]
+  },
+  "same_spot": {
+   "priority": 3,
+   "expiry_s": 4,
+   "cooldown_s": 8,
+   "group": "death",
+   "clips": [
+    {
+     "text": "That spot again! It's got Mario's number.",
+     "slot": null,
+     "file": "same_spot/1e82ba754e.wav",
+     "duration": 2.034
+    },
+    {
+     "text": "Same place again! We'll get it next time.",
+     "slot": null,
+     "file": "same_spot/dcb2777f84.wav",
+     "duration": 1.825
+    },
+    {
+     "text": "Right there again! A real troublemaker, that one.",
+     "slot": null,
+     "file": "same_spot/4caf1b9f85.wav",
+     "duration": 2.106
+    }
+   ]
+  },
+  "attempt": {
+   "priority": 3,
+   "expiry_s": 4,
+   "clips": [
+    {
+     "text": "Attempt number three. Never give up!",
+     "slot": 3,
+     "file": "attempt/16332fa35c.wav",
+     "duration": 1.778
+    },
+    {
+     "text": "Attempt number five. Never give up!",
+     "slot": 5,
+     "file": "attempt/5fccfbb34d.wav",
+     "duration": 2.141
+    },
+    {
+     "text": "Attempt number ten. Never give up!",
+     "slot": 10,
+     "file": "attempt/332593fd65.wav",
+     "duration": 2.124
+    },
+    {
+     "text": "Attempt number fifteen. Never give up!",
+     "slot": 15,
+     "file": "attempt/1cefba0df0.wav",
+     "duration": 2.371
+    },
+    {
+     "text": "Attempt number twenty. Never give up!",
+     "slot": 20,
+     "file": "attempt/4b7fb0f7dc.wav",
+     "duration": 2.224
+    },
+    {
+     "text": "Attempt number twenty-five. Never give up!",
+     "slot": 25,
+     "file": "attempt/52fd86aecf.wav",
+     "duration": 2.76
+    },
+    {
+     "text": "Attempt number thirty. Never give up!",
+     "slot": 30,
+     "file": "attempt/8d56ac156d.wav",
+     "duration": 2.675
+    },
+    {
+     "text": "Attempt number forty. Never give up!",
+     "slot": 40,
+     "file": "attempt/642e2b6207.wav",
+     "duration": 2.057
+    },
+    {
+     "text": "Attempt number fifty. Never give up!",
+     "slot": 50,
+     "file": "attempt/b45505f3e5.wav",
+     "duration": 2.405
+    },
+    {
+     "text": "Here comes attempt three! Persistence!",
+     "slot": 3,
+     "file": "attempt/4ebe73d7c9.wav",
+     "duration": 2.141
+    },
+    {
+     "text": "Here comes attempt five! Persistence!",
+     "slot": 5,
+     "file": "attempt/ced01f6c6b.wav",
+     "duration": 3.298
+    },
+    {
+     "text": "Here comes attempt ten! Persistence!",
+     "slot": 10,
+     "file": "attempt/b921729d14.wav",
+     "duration": 3.014
+    },
+    {
+     "text": "Here comes attempt fifteen! Persistence!",
+     "slot": 15,
+     "file": "attempt/a2f9424195.wav",
+     "duration": 2.444
+    },
+    {
+     "text": "Here comes attempt twenty! Persistence!",
+     "slot": 20,
+     "file": "attempt/25157d699d.wav",
+     "duration": 2.631
+    },
+    {
+     "text": "Here comes attempt twenty-five! Persistence!",
+     "slot": 25,
+     "file": "attempt/0884a0401a.wav",
+     "duration": 2.789
+    },
+    {
+     "text": "Here comes attempt thirty! Persistence!",
+     "slot": 30,
+     "file": "attempt/090641841f.wav",
+     "duration": 2.917
+    },
+    {
+     "text": "Here comes attempt forty! Persistence!",
+     "slot": 40,
+     "file": "attempt/9308c78ca7.wav",
+     "duration": 2.579
+    },
+    {
+     "text": "Here comes attempt fifty! Persistence!",
+     "slot": 50,
+     "file": "attempt/adcccc7ab1.wav",
+     "duration": 2.463
+    }
+   ]
+  },
+  "death": {
+   "priority": 3,
+   "expiry_s": 4,
+   "cooldown_s": 8,
+   "group": "death",
+   "clips": [
+    {
+     "text": "Down he goes! Shake it off.",
+     "slot": null,
+     "file": "death/dd1045effd.wav",
+     "duration": 1.974
+    },
+    {
+     "text": "Oh no! Let's go again.",
+     "slot": null,
+     "file": "death/b3b699f91d.wav",
+     "duration": 1.933
+    },
+    {
+     "text": "A tumble! But Mario's back on his feet.",
+     "slot": null,
+     "file": "death/b381b3bd13.wav",
+     "duration": 2.229
+    },
+    {
+     "text": "That's a life gone. Back to the start!",
+     "slot": null,
+     "file": "death/6e49070f0b.wav",
+     "duration": 1.923
+    }
+   ]
+  },
+  "retry": {
+   "priority": 3,
+   "expiry_s": 4,
+   "cooldown_s": 8,
+   "group": "death",
+   "clips": [
+    {
+     "text": "And we're back at the start!",
+     "slot": null,
+     "file": "retry/feb186e063.wav",
+     "duration": 1.756
+    },
+    {
+     "text": "Here we go again!",
+     "slot": null,
+     "file": "retry/d7f8ed7015.wav",
+     "duration": 0.938
+    },
+    {
+     "text": "Reset! Fresh start, fresh chances.",
+     "slot": null,
+     "file": "retry/07c1fd468e.wav",
+     "duration": 2.156
+    }
+   ]
+  },
+  "new_best": {
+   "priority": 2,
+   "expiry_s": 3,
+   "clips": [
+    {
+     "text": "Further than ever before!",
+     "slot": null,
+     "file": "new_best/f70405181b.wav",
+     "duration": 1.284
+    },
+    {
+     "text": "New personal best! Keep going!",
+     "slot": null,
+     "file": "new_best/2d6041eb32.wav",
+     "duration": 2.206
+    },
+    {
+     "text": "Uncharted territory! Never been this far!",
+     "slot": null,
+     "file": "new_best/4288b34dc5.wav",
+     "duration": 3.004
+    }
+   ]
+  },
+  "danger_spot": {
+   "priority": 2,
+   "expiry_s": 1,
+   "clips": [
+    {
+     "text": "Careful, tricky spot ahead!",
+     "slot": null,
+     "file": "danger_spot/164d05e631.wav",
+     "duration": 1.705
+    },
+    {
+     "text": "Watch out, this is where it got us!",
+     "slot": null,
+     "file": "danger_spot/99b278a1ce.wav",
+     "duration": 2.734
+    },
+    {
+     "text": "Here comes the tough part!",
+     "slot": null,
+     "file": "danger_spot/d75c92009b.wav",
+     "duration": 1.433
+    }
+   ]
+  },
+  "past_spot": {
+   "priority": 2,
+   "expiry_s": 3,
+   "clips": [
+    {
+     "text": "Past the trouble spot! Brilliant!",
+     "slot": null,
+     "file": "past_spot/dc58e16ab5.wav",
+     "duration": 1.767
+    },
+    {
+     "text": "Made it through! The nasty part is behind us!",
+     "slot": null,
+     "file": "past_spot/1a722002e0.wav",
+     "duration": 2.505
+    }
+   ]
+  },
+  "halfway": {
+   "priority": 2,
+   "expiry_s": 3,
+   "chance": 0.7,
+   "clips": [
+    {
+     "text": "Halfway there!",
+     "slot": null,
+     "file": "halfway/40357127b2.wav",
+     "duration": 0.967
+    },
+    {
+     "text": "We're at the halfway mark!",
+     "slot": null,
+     "file": "halfway/9a791ea42d.wav",
+     "duration": 1.398
+    },
+    {
+     "text": "Half the level done. Looking good!",
+     "slot": null,
+     "file": "halfway/b751c8914c.wav",
+     "duration": 2.023
+    }
+   ]
+  },
+  "almost_there": {
+   "priority": 2,
+   "expiry_s": 3,
+   "clips": [
+    {
+     "text": "The flag is in sight!",
+     "slot": null,
+     "file": "almost_there/c1d2e6a71f.wav",
+     "duration": 1.392
+    },
+    {
+     "text": "Almost there! Keep it together!",
+     "slot": null,
+     "file": "almost_there/f9aca60034.wav",
+     "duration": 2.024
+    },
+    {
+     "text": "Just a little bit further!",
+     "slot": null,
+     "file": "almost_there/93ccbe9206.wav",
+     "duration": 1.672
+    }
+   ]
+  },
+  "ahead_of_pace": {
+   "priority": 2,
+   "expiry_s": 3,
+   "cooldown_s": 30,
+   "clips": [
+    {
+     "text": "Ahead of the record pace!",
+     "slot": null,
+     "file": "ahead_of_pace/9ccce34f66.wav",
+     "duration": 1.378
+    },
+    {
+     "text": "This is faster than the best run!",
+     "slot": null,
+     "file": "ahead_of_pace/4e150c85c4.wav",
+     "duration": 1.604
+    }
+   ]
+  },
+  "jump_streak": {
+   "priority": 2,
+   "expiry_s": 2,
+   "cooldown_s": 25,
+   "clips": [
+    {
+     "text": "Five jumps in a row!",
+     "slot": 5,
+     "file": "jump_streak/b4cadad3f5.wav",
+     "duration": 1.234
+    },
+    {
+     "text": "Ten jumps in a row!",
+     "slot": 10,
+     "file": "jump_streak/92b0f342df.wav",
+     "duration": 1.539
+    },
+    {
+     "text": "Fifteen jumps in a row!",
+     "slot": 15,
+     "file": "jump_streak/765995ab7e.wav",
+     "duration": 2.314
+    },
+    {
+     "text": "Twenty jumps in a row!",
+     "slot": 20,
+     "file": "jump_streak/6a5c85dd07.wav",
+     "duration": 1.52
+    },
+    {
+     "text": "Thirty jumps in a row!",
+     "slot": 30,
+     "file": "jump_streak/0af8e0adc0.wav",
+     "duration": 1.594
+    },
+    {
+     "text": "Forty jumps in a row!",
+     "slot": 40,
+     "file": "jump_streak/387ca449a3.wav",
+     "duration": 2.267
+    },
+    {
+     "text": "Fifty jumps in a row!",
+     "slot": 50,
+     "file": "jump_streak/71880631d8.wav",
+     "duration": 1.251
+    },
+    {
+     "text": "That's five clean jumps! Unstoppable!",
+     "slot": 5,
+     "file": "jump_streak/0f6054aa79.wav",
+     "duration": 2.384
+    },
+    {
+     "text": "That's ten clean jumps! Unstoppable!",
+     "slot": 10,
+     "file": "jump_streak/6780e50a40.wav",
+     "duration": 2.442
+    },
+    {
+     "text": "That's fifteen clean jumps! Unstoppable!",
+     "slot": 15,
+     "file": "jump_streak/1d812ebf79.wav",
+     "duration": 2.888
+    },
+    {
+     "text": "That's twenty clean jumps! Unstoppable!",
+     "slot": 20,
+     "file": "jump_streak/6e38a3cc60.wav",
+     "duration": 2.119
+    },
+    {
+     "text": "That's thirty clean jumps! Unstoppable!",
+     "slot": 30,
+     "file": "jump_streak/646e8c2bbb.wav",
+     "duration": 2.852
+    },
+    {
+     "text": "That's forty clean jumps! Unstoppable!",
+     "slot": 40,
+     "file": "jump_streak/613eb34d38.wav",
+     "duration": 2.209
+    },
+    {
+     "text": "That's fifty clean jumps! Unstoppable!",
+     "slot": 50,
+     "file": "jump_streak/a0ab28b6d1.wav",
+     "duration": 3.12
+    }
+   ]
+  },
+  "big_jump": {
+   "priority": 2,
+   "expiry_s": 2,
+   "cooldown_s": 20,
+   "chance": 0.6,
+   "clips": [
+    {
+     "text": "What a leap!",
+     "slot": null,
+     "file": "big_jump/9b8806832e.wav",
+     "duration": 0.92
+    },
+    {
+     "text": "Big air!",
+     "slot": null,
+     "file": "big_jump/3204fdc059.wav",
+     "duration": 0.779
+    },
+    {
+     "text": "Sky high! Beautiful!",
+     "slot": null,
+     "file": "big_jump/ccf684f4a0.wav",
+     "duration": 1.84
+    }
+   ]
+  },
+  "busy_survived": {
+   "priority": 1,
+   "expiry_s": 2.5,
+   "cooldown_s": 30,
+   "clips": [
+    {
+     "text": "Phew! Through the gauntlet!",
+     "slot": null,
+     "file": "busy_survived/4d30a394ba.wav",
+     "duration": 2.882
+    },
+    {
+     "text": "That was a busy stretch. Nicely done!",
+     "slot": null,
+     "file": "busy_survived/3490039bb4.wav",
+     "duration": 1.997
+    }
+   ]
+  },
+  "stuck": {
+   "priority": 1,
+   "expiry_s": 3,
+   "cooldown_s": 20,
+   "clips": [
+    {
+     "text": "Whenever you're ready, Mario!",
+     "slot": "start",
+     "file": "stuck/da9265071e.wav",
+     "duration": 3.16
+    },
+    {
+     "text": "The crowd is waiting. Let's go!",
+     "slot": "start",
+     "file": "stuck/f066fc1106.wav",
+     "duration": 2.065
+    },
+    {
+     "text": "Taking in the view?",
+     "slot": null,
+     "file": "stuck/61bd631fb9.wav",
+     "duration": 1.483
+    },
+    {
+     "text": "Hmm, something's blocking the way.",
+     "slot": null,
+     "file": "stuck/df122f9734.wav",
+     "duration": 1.806
+    },
+    {
+     "text": "Mario's thinking it over.",
+     "slot": null,
+     "file": "stuck/abc509c72d.wav",
+     "duration": 1.154
+    }
+   ]
+  },
+  "on_a_roll": {
+   "priority": 1,
+   "expiry_s": 2.5,
+   "cooldown_s": 40,
+   "clips": [
+    {
+     "text": "He's flying!",
+     "slot": null,
+     "file": "on_a_roll/8a945b7c45.wav",
+     "duration": 1.175
+    },
+    {
+     "text": "Look at him go!",
+     "slot": null,
+     "file": "on_a_roll/bb849c6015.wav",
+     "duration": 0.888
+    },
+    {
+     "text": "Full speed ahead!",
+     "slot": null,
+     "file": "on_a_roll/0c6eeead29.wav",
+     "duration": 0.929
+    }
+   ]
+  },
+  "underground": {
+   "priority": 2,
+   "expiry_s": 3,
+   "cooldown_s": 10,
+   "clips": [
+    {
+     "text": "Going underground!",
+     "slot": null,
+     "file": "underground/c15fb7c2cf.wav",
+     "duration": 1.135
+    },
+    {
+     "text": "Down into the darkness!",
+     "slot": null,
+     "file": "underground/5a02413ffc.wav",
+     "duration": 1.356
+    }
+   ]
+  },
+  "outside": {
+   "priority": 2,
+   "expiry_s": 3,
+   "cooldown_s": 10,
+   "clips": [
+    {
+     "text": "Back into the sunshine!",
+     "slot": null,
+     "file": "outside/b5d3005b32.wav",
+     "duration": 1.09
+    },
+    {
+     "text": "Fresh air at last!",
+     "slot": null,
+     "file": "outside/177255cb19.wav",
+     "duration": 1.268
+    }
+   ]
+  },
+  "points": {
+   "priority": 1,
+   "expiry_s": 1.5,
+   "cooldown_s": 30,
+   "chance": 0.35,
+   "clips": [
+    {
+     "text": "Ka-ching!",
+     "slot": null,
+     "file": "points/0ca6c20bb1.wav",
+     "duration": 0.882
+    },
+    {
+     "text": "Points on the board!",
+     "slot": null,
+     "file": "points/9b0f6403a5.wav",
+     "duration": 0.966
+    }
+   ]
+  },
+  "filler_hype": {
+   "priority": 0,
+   "expiry_s": 3,
+   "weight": 3,
+   "clips": [
+    {
+     "text": "What a day for a run!",
+     "slot": null,
+     "file": "filler_hype/59e3e7ad39.wav",
+     "duration": 1.886
+    },
+    {
+     "text": "The crowd is on its feet!",
+     "slot": null,
+     "file": "filler_hype/44206305df.wav",
+     "duration": 1.504
+    },
+    {
+     "text": "Mario's looking sharp today.",
+     "slot": null,
+     "file": "filler_hype/9cd85836d9.wav",
+     "duration": 1.763
+    },
+    {
+     "text": "You can feel the excitement in here!",
+     "slot": null,
+     "file": "filler_hype/edd530b355.wav",
+     "duration": 1.922
+    },
+    {
+     "text": "What a performance today!",
+     "slot": null,
+     "file": "filler_hype/0dcf7094d8.wav",
+     "duration": 1.32
+    },
+    {
+     "text": "Nobody runs like Mario!",
+     "slot": null,
+     "file": "filler_hype/c760671196.wav",
+     "duration": 1.678
+    }
+   ]
+  },
+  "filler_encourage": {
+   "priority": 0,
+   "expiry_s": 3,
+   "weight": 2,
+   "clips": [
+    {
+     "text": "Nice and steady.",
+     "slot": null,
+     "file": "filler_encourage/2650b7a66f.wav",
+     "duration": 0.88
+    },
+    {
+     "text": "You've got this!",
+     "slot": null,
+     "file": "filler_encourage/ce2876a22a.wav",
+     "duration": 1.316
+    },
+    {
+     "text": "Keep that rhythm going!",
+     "slot": null,
+     "file": "filler_encourage/fd65840cfa.wav",
+     "duration": 2.65
+    },
+    {
+     "text": "Trust the beeps!",
+     "slot": null,
+     "file": "filler_encourage/283e17f913.wav",
+     "duration": 0.718
+    },
+    {
+     "text": "Stay calm and keep running.",
+     "slot": null,
+     "file": "filler_encourage/12ccd81c95.wav",
+     "duration": 1.248
+    }
+   ]
+  },
+  "filler_attempt": {
+   "priority": 0,
+   "expiry_s": 3,
+   "cooldown_s": 60,
+   "clips": [
+    {
+     "text": "Attempt two, and still smiling!",
+     "slot": 2,
+     "file": "filler_attempt/12beb36326.wav",
+     "duration": 2.006
+    },
+    {
+     "text": "Attempt three, and still smiling!",
+     "slot": 3,
+     "file": "filler_attempt/2fefa50a4f.wav",
+     "duration": 2.348
+    },
+    {
+     "text": "Attempt four, and still smiling!",
+     "slot": 4,
+     "file": "filler_attempt/c293a85307.wav",
+     "duration": 2.72
+    },
+    {
+     "text": "Attempt five, and still smiling!",
+     "slot": 5,
+     "file": "filler_attempt/fe17e1baf2.wav",
+     "duration": 2.254
+    },
+    {
+     "text": "Attempt six, and still smiling!",
+     "slot": 6,
+     "file": "filler_attempt/fff21885f1.wav",
+     "duration": 1.834
+    },
+    {
+     "text": "Attempt seven, and still smiling!",
+     "slot": 7,
+     "file": "filler_attempt/d7977c0008.wav",
+     "duration": 1.637
+    },
+    {
+     "text": "Attempt eight, and still smiling!",
+     "slot": 8,
+     "file": "filler_attempt/7696d2611c.wav",
+     "duration": 3.258
+    },
+    {
+     "text": "Attempt nine, and still smiling!",
+     "slot": 9,
+     "file": "filler_attempt/822bea37e7.wav",
+     "duration": 1.854
+    },
+    {
+     "text": "Attempt ten, and still smiling!",
+     "slot": 10,
+     "file": "filler_attempt/dad9ff008d.wav",
+     "duration": 2.434
+    },
+    {
+     "text": "Attempt eleven, and still smiling!",
+     "slot": 11,
+     "file": "filler_attempt/02d193a2ec.wav",
+     "duration": 3.018
+    },
+    {
+     "text": "Attempt twelve, and still smiling!",
+     "slot": 12,
+     "file": "filler_attempt/29a89658a1.wav",
+     "duration": 2.063
+    },
+    {
+     "text": "Attempt thirteen, and still smiling!",
+     "slot": 13,
+     "file": "filler_attempt/93bbd81c33.wav",
+     "duration": 2.98
+    },
+    {
+     "text": "Attempt fourteen, and still smiling!",
+     "slot": 14,
+     "file": "filler_attempt/fea0208725.wav",
+     "duration": 1.983
+    },
+    {
+     "text": "Attempt fifteen, and still smiling!",
+     "slot": 15,
+     "file": "filler_attempt/de4aeaf99f.wav",
+     "duration": 2.985
+    },
+    {
+     "text": "Attempt sixteen, and still smiling!",
+     "slot": 16,
+     "file": "filler_attempt/935eb142b0.wav",
+     "duration": 3.0
+    },
+    {
+     "text": "Attempt seventeen, and still smiling!",
+     "slot": 17,
+     "file": "filler_attempt/a5fa9fb559.wav",
+     "duration": 2.135
+    },
+    {
+     "text": "Attempt eighteen, and still smiling!",
+     "slot": 18,
+     "file": "filler_attempt/d0afa39414.wav",
+     "duration": 2.672
+    },
+    {
+     "text": "Attempt nineteen, and still smiling!",
+     "slot": 19,
+     "file": "filler_attempt/2d55f220f2.wav",
+     "duration": 2.066
+    },
+    {
+     "text": "Attempt twenty, and still smiling!",
+     "slot": 20,
+     "file": "filler_attempt/b1d4202dd3.wav",
+     "duration": 3.249
+    },
+    {
+     "text": "Attempt twenty-five, and still smiling!",
+     "slot": 25,
+     "file": "filler_attempt/84e3735b5f.wav",
+     "duration": 2.492
+    },
+    {
+     "text": "Attempt thirty, and still smiling!",
+     "slot": 30,
+     "file": "filler_attempt/3cb03147af.wav",
+     "duration": 2.797
+    },
+    {
+     "text": "Two attempts in. What determination!",
+     "slot": 2,
+     "file": "filler_attempt/9d9b85e1a8.wav",
+     "duration": 2.444
+    },
+    {
+     "text": "Three attempts in. What determination!",
+     "slot": 3,
+     "file": "filler_attempt/469885d79e.wav",
+     "duration": 2.245
+    },
+    {
+     "text": "Four attempts in. What determination!",
+     "slot": 4,
+     "file": "filler_attempt/7094d9e795.wav",
+     "duration": 2.622
+    },
+    {
+     "text": "Five attempts in. What determination!",
+     "slot": 5,
+     "file": "filler_attempt/8e890d8bf9.wav",
+     "duration": 2.179
+    },
+    {
+     "text": "Six attempts in. What determination!",
+     "slot": 6,
+     "file": "filler_attempt/46a1cc42db.wav",
+     "duration": 2.293
+    },
+    {
+     "text": "Seven attempts in. What determination!",
+     "slot": 7,
+     "file": "filler_attempt/a3b9f9d074.wav",
+     "duration": 2.878
+    },
+    {
+     "text": "Eight attempts in. What determination!",
+     "slot": 8,
+     "file": "filler_attempt/023d3dcd09.wav",
+     "duration": 2.59
+    },
+    {
+     "text": "Nine attempts in. What determination!",
+     "slot": 9,
+     "file": "filler_attempt/d6fa7505e6.wav",
+     "duration": 2.289
+    },
+    {
+     "text": "Ten attempts in. What determination!",
+     "slot": 10,
+     "file": "filler_attempt/8dd2482283.wav",
+     "duration": 2.14
+    },
+    {
+     "text": "Eleven attempts in. What determination!",
+     "slot": 11,
+     "file": "filler_attempt/2f81b0f7e5.wav",
+     "duration": 2.266
+    },
+    {
+     "text": "Twelve attempts in. What determination!",
+     "slot": 12,
+     "file": "filler_attempt/af9f9e3aee.wav",
+     "duration": 3.15
+    },
+    {
+     "text": "Thirteen attempts in. What determination!",
+     "slot": 13,
+     "file": "filler_attempt/e5f6d21205.wav",
+     "duration": 2.66
+    },
+    {
+     "text": "Fourteen attempts in. What determination!",
+     "slot": 14,
+     "file": "filler_attempt/c545926d8c.wav",
+     "duration": 3.087
+    },
+    {
+     "text": "Fifteen attempts in. What determination!",
+     "slot": 15,
+     "file": "filler_attempt/5e8b321d3f.wav",
+     "duration": 2.755
+    },
+    {
+     "text": "Sixteen attempts in. What determination!",
+     "slot": 16,
+     "file": "filler_attempt/0af01951c6.wav",
+     "duration": 2.398
+    },
+    {
+     "text": "Seventeen attempts in. What determination!",
+     "slot": 17,
+     "file": "filler_attempt/e21b1e097f.wav",
+     "duration": 3.257
+    },
+    {
+     "text": "Eighteen attempts in. What determination!",
+     "slot": 18,
+     "file": "filler_attempt/b9069273ac.wav",
+     "duration": 2.595
+    },
+    {
+     "text": "Nineteen attempts in. What determination!",
+     "slot": 19,
+     "file": "filler_attempt/818561231a.wav",
+     "duration": 2.708
+    },
+    {
+     "text": "Twenty attempts in. What determination!",
+     "slot": 20,
+     "file": "filler_attempt/d83115af7c.wav",
+     "duration": 2.374
+    },
+    {
+     "text": "Twenty-five attempts in. What determination!",
+     "slot": 25,
+     "file": "filler_attempt/9f37840672.wav",
+     "duration": 2.32
+    },
+    {
+     "text": "Thirty attempts in. What determination!",
+     "slot": 30,
+     "file": "filler_attempt/8afd4e41ce.wav",
+     "duration": 2.206
+    }
+   ]
+  },
+  "filler_trivia": {
+   "priority": 0,
+   "expiry_s": 3,
+   "cooldown_s": 90,
+   "clips": [
+    {
+     "text": "Fun fact: Super Mario Bros first came out in 1985!",
+     "slot": null,
+     "file": "filler_trivia/5517a23bc5.wav",
+     "duration": 3.147
+    },
+    {
+     "text": "Fun fact: before he was called Mario, he was known as Jumpman!",
+     "slot": null,
+     "file": "filler_trivia/7e9c00f36c.wav",
+     "duration": 3.849
+    },
+    {
+     "text": "Fun fact: in Japan, Goombas are named after chestnuts!",
+     "slot": null,
+     "file": "filler_trivia/778ef46a3b.wav",
+     "duration": 3.007
+    },
+    {
+     "text": "Fun fact: the famous theme music was composed by Koji Kondo!",
+     "slot": null,
+     "file": "filler_trivia/7e0a2ca919.wav",
+     "duration": 4.14
+    }
+   ]
+  }
+ }
+}

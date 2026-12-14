@@ -5,5 +5,6 @@ __pycache__/
 *.png
 *.npy
 *.jpg
-sounds/narrator/
+settings.json
+# reference recordings used to clone the voices stay local; the rendered clips in sounds/narrator/ are committed
 sounds/voices/
