@@ -88,7 +88,13 @@ The app lists every camera it finds. The camera films the screen you play on, so
 
 **Camera setup** (first time only): pick your camera, show level 1-1 on your screen, press **Capture**,
 then click the four corners of the game picture (top-left, top-right, bottom-right, bottom-left).
-The calibration is saved and reused next time; use **Recalibrate** if the camera moved. 
+The calibration is saved and reused next time; use **Recalibrate** if the camera moved.
+
+To use camera mode with the built-in emulator on the same computer (without a separate console, TV, or
+external emulator), open **two windows** of `python automario.py` side by side: run the emulator in the
+first window with **Jump cues** and **Narrator / Callouts** turned off, and run camera mode in the second
+window pointing your camera at the first window. Once calibrated, click the emulator window to control
+Mario while the camera window gives the audio guidance in the background.
 
 **While playing**, the panel on the right changes everything live. Hover over a control to see what
 it does:
