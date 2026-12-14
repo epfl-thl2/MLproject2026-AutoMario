@@ -16,7 +16,9 @@ import pygame
 
 from . import ui
 from .assistant import Assistant, voice_options
-from .sources import CALIB_PATH, CameraSource, EmulatorSource, buttons_to_byte, compute_calibration, probe_cameras
+from .sources import (
+    CALIB_PATH, CameraSource, EmulatorSource, buttons_to_byte, camera_name, compute_calibration, probe_cameras,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 SETTINGS_PATH = ROOT / "settings.json"
@@ -207,56 +209,117 @@ class App:
 
     # ------------------------------------------------------------------ camera
     def screen_camera(self):
-        self.title("Pick your camera", "Point it at the screen where Mario runs. Searching for cameras...")
-        pygame.display.flip()
-        cams = probe_cameras()
-        if not cams:
-            msg = "No camera found. Connect one and try again."
-            btn = ui.Button("Back", lambda: self.go("source"), h=40, color=ui.OFF)
-            btn.rect = pygame.Rect(40, 140, 160, 40)
-            while self.running and not self.next_screen:
-                if self.events([btn]) == "back":
-                    self.go("source")
-                self.title("Pick your camera", msg)
-                btn.draw(self.win)
-                pygame.display.flip()
-                self.clock.tick(20)
-            return
-        if self.s["camera"] not in cams:
-            self.s["camera"] = cams[0]
-        cam = CameraSource(self.s["camera"])
+        cam = None
+        cams = []
+        status = "Point it at the screen where Mario runs."
+        widgets = []
+
+        def short_cam_label(idx):
+            name = camera_name(idx)
+            if name == f"Camera {idx}":
+                return name
+            if len(name) > 24:
+                name = name[:23] + "…"
+            return f"{idx} · {name}"
+
+        def open_selected():
+            nonlocal cam, status
+            if cam is not None:
+                cam.close()
+                cam = None
+            if not cams:
+                status = "No camera found. Connect one or start DroidCam, then click Rescan."
+                return
+            if self.s["camera"] not in cams:
+                self.s["camera"] = cams[0]
+            try:
+                cam = CameraSource(self.s["camera"])
+                status = f"Showing: {camera_name(self.s['camera'])} (index {self.s['camera']})"
+            except RuntimeError as e:
+                status = f"{e}. Pick another camera or click Rescan."
 
         def switch(v):
-            nonlocal cam
-            cam.close()
             self.s["camera"] = v
-            cam = CameraSource(v)
+            self.save_settings()
+            open_selected()
+            rebuild()
 
-        widgets = [ui.Choice("Camera", [(c, f"Camera {c}") for c in cams], lambda: self.s["camera"], switch)]
-        widgets[0].rect = pygame.Rect(820, 120, 330, 34)
-        b_use = ui.Button("Use saved calibration", lambda: self.go("play"), enabled=CALIB_PATH.exists)
-        b_cal = ui.Button("Calibrate", lambda: self.go("calibrate"), color=ui.ACCENT2)
-        b_back = ui.Button("Back", lambda: self.go("source"), h=40, color=ui.OFF)
-        for i, b in enumerate((b_use, b_cal, b_back)):
-            b.rect = pygame.Rect(820, 190 + i * 60, 330, b.h)
-        widgets += [b_use, b_cal, b_back]
+        def rescan():
+            nonlocal cams, cam
+            if cam is not None:
+                cam.close()
+                cam = None
+            self.title("Pick your camera", "Searching for cameras...")
+            pygame.display.flip()
+            cams = probe_cameras()
+            open_selected()
+            rebuild()
+
+        def rebuild():
+            nonlocal widgets
+            w = []
+            y = 115
+            hdr = ui.Header(f"Cameras ({len(cams)} found)")
+            hdr.rect = pygame.Rect(820, y, 330, hdr.h)
+            w.append(hdr)
+            y += hdr.h + 6
+            if 0 < len(cams) <= 4:
+                for c in cams:
+                    active = c == self.s["camera"]
+                    btn = ui.Button(
+                        short_cam_label(c),
+                        (lambda idx=c: switch(idx)),
+                        h=38,
+                        color=ui.OK if active else ui.OFF,
+                    )
+                    btn.rect = pygame.Rect(820, y, 330, btn.h)
+                    w.append(btn)
+                    y += btn.h + 8
+            elif len(cams) > 4:
+                ch = ui.Choice("Camera", [(c, short_cam_label(c)) for c in cams], lambda: self.s["camera"], switch)
+                ch.rect = pygame.Rect(820, y, 330, 34)
+                w.append(ch)
+                y += 42
+            b_scan = ui.Button("Rescan cameras", rescan, h=36, color=ui.OFF)
+            b_scan.rect = pygame.Rect(820, y + 4, 330, b_scan.h)
+            w.append(b_scan)
+            y = max(y + b_scan.h + 26, 460)
+            b_use = ui.Button("Use saved calibration", lambda: self.go("play"),
+                              enabled=lambda: cam is not None and CALIB_PATH.exists())
+            b_cal = ui.Button("Calibrate", lambda: self.go("calibrate"), color=ui.ACCENT2,
+                              enabled=lambda: cam is not None)
+            b_back = ui.Button("Back", lambda: self.go("source"), h=40, color=ui.OFF)
+            for b in (b_use, b_cal, b_back):
+                b.rect = pygame.Rect(820, y, 330, b.h)
+                w.append(b)
+                y += b.h + 14
+            widgets = w
+
+        rescan()
         try:
             while self.running and not self.next_screen:
                 if self.events(widgets) == "back":
                     self.go("source")
-                self.title("Pick your camera", "Point it at the screen where Mario runs.")
-                frame = cam.read()
-                if frame is not None:
-                    ui.blit_frame(self.win, frame, VIEW)
+                self.title("Pick your camera", status)
+                if cam is not None:
+                    frame = cam.read()
+                    if frame is not None:
+                        ui.blit_frame(self.win, frame, VIEW)
                 for w in widgets:
                     w.draw(self.win)
                 pygame.display.flip()
                 self.clock.tick(30)
         finally:
-            cam.close()
+            if cam is not None:
+                cam.close()
 
     def screen_calibrate(self):
-        cam = CameraSource(self.s["camera"])
+        try:
+            cam = CameraSource(self.s["camera"])
+        except RuntimeError as e:
+            print(e)
+            self.go("camera")
+            return
         frozen, points, drawn = None, [], None
         state = {"done": False}
 

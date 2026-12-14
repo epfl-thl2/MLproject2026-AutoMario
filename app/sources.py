@@ -9,7 +9,9 @@ CameraSource   : a camera filming the player's own screen, flattened to a 256x24
                  like in training (crop, 80x80 grayscale, 4-frame stack, obs_rms).
 """
 from collections import deque
+from contextlib import contextmanager
 from pathlib import Path
+import sys
 from types import SimpleNamespace
 
 import cv2
@@ -85,21 +87,97 @@ class EmulatorSource:
         self.env.close()
 
 
-def probe_cameras(max_index=10):
-    """Indices of cameras that open and deliver a frame (DroidCam on Linux is often number 10)."""
-    found = []
-    for i in range(max_index + 1):
-        cap = cv2.VideoCapture(i)
-        ok = cap.isOpened() and cap.read()[0]
+@contextmanager
+def _silent_cv2():
+    """Temporarily silence OpenCV stderr warnings while probing non-capture video nodes."""
+    prev = None
+    setter = None
+    if hasattr(cv2, "getLogLevel") and hasattr(cv2, "setLogLevel"):
+        try:
+            prev = cv2.getLogLevel()
+            cv2.setLogLevel(0)
+            setter = cv2.setLogLevel
+        except Exception:
+            prev = None
+    else:
+        log = getattr(getattr(cv2, "utils", None), "logging", None)
+        if log is not None and hasattr(log, "getLogLevel") and hasattr(log, "setLogLevel"):
+            try:
+                prev = log.getLogLevel()
+                log.setLogLevel(log.LOG_LEVEL_SILENT)
+                setter = log.setLogLevel
+            except Exception:
+                prev = None
+    try:
+        yield
+    finally:
+        if prev is not None and setter is not None:
+            try:
+                setter(prev)
+            except Exception:
+                pass
+
+
+def _candidate_camera_indices(max_index=10):
+    """On Linux, probe only existing /dev/video* devices (also finds indices > max_index)."""
+    if sys.platform.startswith("linux"):
+        devs = sorted(
+            int(p.name[5:])
+            for p in Path("/dev").glob("video*")
+            if p.name[5:].isdigit()
+        )
+        if devs:
+            return devs
+    return list(range(max_index + 1))
+
+
+def _open_capture(index):
+    """Open a camera index or video file path, preferring V4L2 for Linux camera indices."""
+    if isinstance(index, int) and sys.platform.startswith("linux"):
+        cap = cv2.VideoCapture(index, cv2.CAP_V4L2)
+        if cap.isOpened():
+            return cap
         cap.release()
-        if ok:
-            found.append(i)
+    return cv2.VideoCapture(index)
+
+
+def camera_name(index):
+    """Human-readable device name for a camera index, falling back to 'Camera N'."""
+    if isinstance(index, int) and sys.platform.startswith("linux"):
+        sys_name = Path(f"/sys/class/video4linux/video{index}/name")
+        try:
+            raw = sys_name.read_text(encoding="utf-8", errors="ignore").strip()
+            if raw:
+                parts = [p.strip() for p in raw.split(":")]
+                if len(parts) == 2 and parts[0] == parts[1]:
+                    raw = parts[0]
+                return raw
+        except OSError:
+            pass
+    return f"Camera {index}"
+
+
+def probe_cameras(max_index=10):
+    """Indices of cameras that open and deliver a frame (handles DroidCam/v4l2loopback too)."""
+    found = []
+    with _silent_cv2():
+        for i in _candidate_camera_indices(max_index):
+            cap = _open_capture(i)
+            ok = False
+            if cap.isOpened():
+                for _ in range(3):
+                    if cap.read()[0]:
+                        ok = True
+                        break
+            cap.release()
+            if ok:
+                found.append(i)
     return found
 
 
 class CameraSource:
     def __init__(self, index):
-        self.cap = cv2.VideoCapture(index)
+        self.cap = _open_capture(index)
         self.cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
         if not self.cap.isOpened():
             raise RuntimeError(f"Cannot open camera {index}")
