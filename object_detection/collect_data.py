@@ -35,7 +35,7 @@ from jump_model.environment import load_obs_rms, process_frame  # noqa: E402
 ENV_ID = "SuperMarioBros-1-1-v0"
 DEFAULT_MODELS = (
     ROOT / "trained_models" / "original_jump_model" / "SuperMarioBros-v0.dat",
-    ROOT / "trained_models" / "original.dat",
+    ROOT / "trained_models" / "original_jump_model" / "SuperMarioBros-v0.dat",
 )
 RMS_PATH = ROOT / "test_env_data" / "obs_rms.pkl"
 
