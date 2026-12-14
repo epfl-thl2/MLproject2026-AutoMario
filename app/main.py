@@ -45,7 +45,7 @@ DEFAULTS = {
     "mode": "narrator", "cues": True, "beep_volume": 0.10,
     "narrator": True, "voice": "mix", "chatty": "normal", "voice_volume": 0.9,
     "callouts": True, "obs_conf": 0.75, "obs_volume": 1.0,
-    "ground": "ram", "ground_thresh": 0.3, "swap_ears": False,
+    "ground": "ram", "swap_ears": False,
     "delay": 4, "denoise": False, "camera": 0, "models": {},
 }
 
@@ -181,7 +181,7 @@ class App:
         self._menu("Mario Assist", "Super Mario Bros 1-1 with audio guidance for blind players", [
             ("I play, with guidance", "Jump cues in one ear, commentary in the other", pick("human")),
             ("The model plays like a human", "Reduced 3-action model with a human reaction delay", pick("model_human")),
-            ("The model plays by itself", "The original full model, no delay - how good the AI really is",
+            ("The model plays by itself", "The original full model plays the whole game, all levels, no delay",
              pick("model_self")),
         ], back=lambda: setattr(self, "running", False), back_label="Quit")
 
@@ -358,7 +358,6 @@ class App:
             ui.Toggle("Jump cues", getter("cues"), setter("cues")),
             ui.Slider("Cue volume", 0.0, 0.3, getter("beep_volume"), setter("beep_volume")),
             ui.Choice("Ground check", ground_opts, getter("ground"), setter("ground")),
-            ui.Slider("Ground threshold", 0.1, 0.9, getter("ground_thresh"), setter("ground_thresh"), step=0.05),
             ui.Toggle("Swap ears (cue right)", getter("swap_ears"), setter("swap_ears")),
             ui.Header("Narrator"),
             ui.Toggle("Narrator", getter("narrator"), setter("narrator")),
@@ -375,15 +374,10 @@ class App:
             ui.Slider("Reaction delay", 0, 8, getter("delay"), setter("delay"), step=1, fmt="{:.0f} steps"),
             ui.Toggle("Denoise camera", getter("denoise"), setter("denoise")),
         ]
-        for i, x in enumerate(w):
-            if i in (5,):
-                x.visible = lambda: s["ground"] == "detector"
-        w[8].visible = w[9].visible = w[10].visible = w[11].visible = w[7].visible = narr
-        w[12].visible = w[13].visible = w[14].visible = w[15].visible = obst
-        w[18].visible = lambda: self.who == "model_human"
-        w[19].visible = lambda: cam
-        if model_play:
-            pass
+        w[7].visible = w[8].visible = w[9].visible = w[10].visible = w[6].visible = narr
+        w[11].visible = w[12].visible = w[13].visible = w[14].visible = obst
+        w[17].visible = lambda: self.who == "model_human"
+        w[18].visible = lambda: cam
         return ui.Panel(pygame.Rect(PANEL.x + 16, PANEL.y + 142, PANEL.w - 32, PANEL.h - 150), w, gap=3)
 
     def play_buttons(self):
@@ -416,7 +410,8 @@ class App:
         win.fill(ui.BG)
         names = {"human": "You play", "model_human": "Model plays like a human", "model_self": "Model plays alone"}
         where = "camera" if self.source == "camera" else "emulator"
-        win.blit(ui.font(26, True).render(f"{names[self.who]}  ·  {where}  ·  level 1-1", True, ui.FG), (20, 22))
+        win.blit(ui.font(26, True).render(f"{names[self.who]}  ·  {where}  ·  level {self.level}", True, ui.FG),
+                 (20, 22))
         if frame is not None:
             ui.blit_frame(win, frame, GAME)
         if self.paused:
@@ -457,7 +452,9 @@ class App:
         pygame.display.flip()
 
     def play_events(self, panel, buttons):
-        for ev in pygame.event.get():
+        """Handle input. Returns True if anything happened (the whole window then needs a redraw)."""
+        evs = pygame.event.get()
+        for ev in evs:
             if ev.type == pygame.QUIT:
                 self.running = False
             elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
@@ -468,8 +465,17 @@ class App:
                 for b in buttons:
                     if b.handle(ev):
                         break
+        return any(ev.type in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP, pygame.MOUSEMOTION, pygame.KEYDOWN)
+                   for ev in evs)
+
+    def draw_game_only(self, frame):
+        """Fast path for the frames between two decisions: only the game picture changes."""
+        pygame.draw.rect(self.win, ui.BG, GAME)
+        ui.blit_frame(self.win, frame, GAME)
+        pygame.display.update(GAME)
 
     def screen_play(self):
+        self.level = "1-1"
         self.dirty = self.reload_model = self.restart = self.mark_start = False
         self.last_said = ""
         panel, buttons = self.build_panel(), self.play_buttons()
@@ -508,19 +514,27 @@ class App:
         delay = deque()
 
         def frame_hook():
-            self.play_events(panel, buttons)
+            # The emulator runs at 60 frames/s, the model decides every 4th frame. Redrawing the whole
+            # window (panel, text) every frame is too slow, so between decisions only the game is redrawn.
+            busy = self.play_events(panel, buttons)
             while self.paused and self.running and not self.next_screen:
                 self.draw_play(src.screen, st["hud"], panel, buttons)
                 self.clock.tick(30)
                 self.play_events(panel, buttons)
             byte = st["byte"] if model_plays else keyboard_byte()
-            self.draw_play(src.screen, st["hud"], panel, buttons)
+            st["frame"] = st.get("frame", 0) + 1
+            if busy or st["frame"] % 4 == 1:
+                self.draw_play(src.screen, st["hud"], panel, buttons)
+            else:
+                self.draw_game_only(src.screen)
             if not self.test.get("fast"):
                 self.clock.tick(60)
             return byte
 
-        src = EmulatorSource(frame_hook)
+        whole_game = self.who == "model_self"  # the original model plays every level, the others only 1-1
+        src = EmulatorSource(frame_hook, level=None if whole_game else "1-1")
         obs = src.reset()
+        self.level = "1-1"
         log = None
         if self.test.get("log_csv"):
             from camera.narrator.logger import SignalLogger
@@ -548,6 +562,7 @@ class App:
                     st["byte"] = delay.popleft() if len(delay) > d else 0
                 obs, done, info = src.step()
                 steps += 1
+
                 if log is not None:
                     log.write({"step": steps, "action": hud["action"], "advise_jump": hud["jump"],
                                "cue_active": hud["cue"], **assistant.log_row(),
@@ -562,6 +577,9 @@ class App:
                     delay.clear()
                 if steps == 40:
                     self.snap("play")
+                if whole_game and src.level() != self.level:  # next level, or back to 1-1 after a game over
+                    self.level = src.level()
+                    assistant.new_level(self.level, src.screen)
                 if max_steps and steps >= max_steps:
                     self.running = False
         finally:

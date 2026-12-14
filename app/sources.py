@@ -43,10 +43,11 @@ def _find_wrapper(env, cls):
 
 class EmulatorSource:
     def __init__(self, frame_hook, level="1-1"):
-        """frame_hook() is called once per emulator frame and returns the joypad byte to press."""
+        """frame_hook() is called once per emulator frame and returns the joypad byte to press.
+        level=None plays the whole game, from 1-1 on."""
         args = SimpleNamespace(time_per_stage=400, skip_rate=4, max_episode_length=100000,
                                action_set="full", delay=None)
-        self.env = mario_env(f"SuperMarioBros-{level}-v0", args)
+        self.env = mario_env(f"SuperMarioBros-{level}-v0" if level else "SuperMarioBros-v0", args)
         self.base = self.env.unwrapped
         noop = _find_wrapper(self.env, NoopResetEnv)
         if noop is not None:
@@ -64,6 +65,10 @@ class EmulatorSource:
     @property
     def screen(self):
         return self.base.screen
+
+    def level(self):
+        """Current level as 'world-stage', from the game's memory."""
+        return f"{int(self.base.ram[0x075F]) + 1}-{int(self.base.ram[0x075C]) + 1}"
 
     def ram_on_ground(self):
         return int(self.base.ram[RAM_FLOAT_STATE]) == 0

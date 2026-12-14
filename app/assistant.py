@@ -29,6 +29,7 @@ from .audio import VOICE_CH, GuideCue
 
 LEVEL = "1-1"
 MAX_CUE_STEPS = 25  # safety cap on one jump cue (agent steps)
+GROUND_THRESH = 0.3  # ground detector: P(on ground) above this counts as standing (0.3 misses fewer real jumps)
 SKIP_RATE = 4
 
 
@@ -117,6 +118,16 @@ class Assistant:
         if self.narrator is not None:
             self.narrator.set_reference(nes_rgb)
 
+    def new_level(self, level, nes_rgb):
+        """The game moved on to another level (the model playing the whole game): this frame is
+        the new level's start, and its length is used once the narrator has seen the change."""
+        from camera.narrator.events import load_level_lengths
+
+        self.level = level
+        if self.narrator is not None:
+            self.narrator.set_reference(nes_rgb)
+            self._pending_length = load_level_lengths().get(level)
+
     def close(self):
         if self.cue is not None:
             self.cue.close()
@@ -135,7 +146,7 @@ class Assistant:
         # where is Mario? (only used to decide whether a NEW cue may start)
         detector_on = s["ground"] == "detector" and self.ground is not None
         if detector_on:
-            on_ground, p = self.ground.predict(nes_rgb, thresh=s["ground_thresh"])
+            on_ground, p = self.ground.predict(nes_rgb, thresh=GROUND_THRESH)
             hud["mario"] = f"{'ground' if on_ground else 'air'} ({p:.0%})"
         elif s["ground"] == "ram" and ram_on_ground is not None:
             on_ground = bool(ram_on_ground)
@@ -177,6 +188,9 @@ class Assistant:
             out = self.narr_out = self.narrator.step(nes_rgb, value, logit, self.cue_active)
             if out["said"]:
                 hud["said"] = out["said"]["text"]
+            if getattr(self, "_pending_length", False) is not False:
+                self.narrator.detector.level_length = self._pending_length
+                self._pending_length = False
         hud["jump"] = jump
         return hud
 

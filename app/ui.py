@@ -1,4 +1,6 @@
 """Small pygame widgets: Button, Toggle, Choice (click to cycle), Slider, and a vertical Panel."""
+import functools
+
 import pygame
 
 BG = (24, 26, 32)
@@ -11,7 +13,9 @@ OK = (70, 190, 110)
 OFF = (80, 84, 96)
 
 
+@functools.lru_cache(maxsize=None)
 def font(size, bold=False):
+    """Fonts are cached: creating one takes ~1 ms, which made every frame slow."""
     return pygame.font.SysFont("arial,helvetica,dejavusans", size, bold=bold)
 
 

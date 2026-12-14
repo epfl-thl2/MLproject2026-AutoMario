@@ -49,7 +49,7 @@ One window opens. Choose who plays:
 |---|---|
 | **I play, with guidance** | You play with the keyboard (arrows move, Z or Space jump, X run). Choose **on this computer** (emulator) or **on my own screen, through a camera** |
 | **The model plays like a human** | The reduced 3-action model plays in the emulator, with a human reaction delay on its button presses. You hear exactly the cues a player would get, and see what following them leads to |
-| **The model plays by itself** | The original SuperMarioRL model (all 10 actions, no delay) plays. This shows what the agent can do without a human in the loop |
+| **The model plays by itself** | The original SuperMarioRL model (all 10 actions, no delay) plays the **whole game**, level after level. This shows what the agent can do without a human in the loop |
 
 **Camera setup** (first time only): pick your camera, show level 1-1 on your screen, press **Capture**,
 then click the four corners of the game picture (top-left, top-right, bottom-right, bottom-left).
@@ -62,7 +62,7 @@ The calibration is saved and reused next time; use **Recalibrate** if the camera
   release, obstacle callouts)
 - **Jump cues** on/off and volume, **Swap ears**
 - **Ground check**: a new cue may only start while Mario stands on the ground. In the emulator this
-  comes from the game's memory; with a camera, from the ground detector (threshold slider, 0.3 works best)
+  comes from the game's memory; with a camera, from the ground detector
 - **Narrator**: on/off, voice (Mario-inspired, Vader-inspired, Ola-inspired, or a mix), how much it
   talks, volume
 - **Obstacle callouts**: on/off, minimum confidence, volume
@@ -111,7 +111,8 @@ gets past at all, always at the same spot: 1-3 and 5-3 (long jumps between float
 4-3 and 6-4. These very likely need a running jump (B), which our action space leaves out. More
 fundamentally, the later levels need long, precise sequences of jumps with very little time between
 them: a blind player cannot follow that from a single tone in real time, however good the agent is.
-Level 1-1 is where the guidance is actually followable, so the app is limited to 1-1.
+Level 1-1 is where the guidance is actually followable, so guided play is limited to 1-1 (only
+*the model plays by itself* runs the whole game).
 
 Training (from the repository root):
 
@@ -166,7 +167,8 @@ Two small MobileNetV3 classifiers that run on the NES picture:
 
 - **Ground detector** (`in_air` / `on_ground`): with a camera, the game's memory is not available,
   so this is what decides whether Mario is standing. A cue may only start on the ground, and it stops
-  when he lands.
+  when he lands. Mario counts as standing from a probability of 0.3: the detector is a bit biased
+  towards "in the air", and a blocked jump cue is worse for the player than an extra one.
 - **Obstacle detector** (`none` / `goomba` / `hole` / `pipe`): triggers the voice callouts, after a
   few confirming frames and with a cooldown, so false alarms stay rare.
 
