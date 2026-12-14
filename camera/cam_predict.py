@@ -1,17 +1,19 @@
 """
 Camera-based Mario jump assist: reads live camera frames, warps & preprocesses them
-into MarioNET's exact input format, and plays a continuous hold tone while the agent
-advises holding jump ('A'), matching human_play.py without emulator access.
+into MarioNET's exact input format, and plays audio cues while the agent advises
+holding jump ('A'), matching assist_play.py without emulator access.
 
-A narrator comments on the game in the other ear (see camera/narrator/; clips are made
-with tools/render_lines.py). By default the jump tone is in the LEFT ear and the voice in
-the RIGHT ear (--guide-ear / --voice-ear). Level resets are detected by comparing frames
-with the level's START frame, which is taken from the first camera frame: start the script
-while the level start is on screen, or press S when it is.
+Supports two modes (--mode):
+    narrator (default): 700 Hz jump hold tone (left ear) + commentator narrator (right ear)
+                        from camera/narrator/ (clips made with tools/render_lines.py).
+                        Level resets are detected by comparing frames with the level's START
+                        frame (first camera frame, or press S when it is on screen).
+    obstacle          : NES rising pitch glide on jump hold + release pop (Ch 0/2) +
+                        early obstacle voice callouts (Ch 1) from sounds/.
 
 Controls (click the OpenCV window first):
     Q or ESC = quit     R = reset LSTM hidden state & frame stack
-    S = use the current frame as the level start frame (narrator reset detection)
+    S = use the current frame as the level start frame (narrator mode reset detection)
 """
 from __future__ import division
 
@@ -30,7 +32,7 @@ import cv2
 import numpy as np
 import pygame
 pygame.mixer.pre_init(44100, -16, 2, 256)
-pygame.mixer.init() 
+pygame.mixer.init()
 import torch
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -42,7 +44,15 @@ from camera.model_loader import load_policy  # noqa: E402
 from camera.narrator import Narrator, SignalLogger, add_narrator_args  # noqa: E402
 from camera.narrator.audio import pan_sound  # noqa: E402
 from camera.narrator.logger import resolve_log_path  # noqa: E402
-
+from object_detection.predictor import (  # noqa: E402
+    DEFAULT_OBSTACLE_MODEL,
+    DEFAULT_SOUNDS_DIR,
+    GroundDetector,
+    ObstacleAnnouncer,
+    ObstacleDetector,
+    load_obstacle_sounds,
+    make_rising_jump_cue,
+)
 
 JUMP_HZ = 700
 
@@ -66,13 +76,13 @@ def make_tone(mix_freq, mix_ch, seconds, hz, hz_end=None, vol=0.10, fade_ms=4):
     """Square-wave beep, optionally sweeping hz -> hz_end, with short fades (no clicks)."""
     n = max(int(mix_freq * seconds), 2)
     freq = np.linspace(hz, hz_end if hz_end else hz, n)
-    wave = np.sign(np.sin(2 * np.pi * np.cumsum(freq) / mix_freq))
+    wave_data = np.sign(np.sin(2 * np.pi * np.cumsum(freq) / mix_freq))
     fade = max(1, min(int(fade_ms / 1000 * mix_freq), n // 2))
     env_ = np.ones(n)
     if fade_ms:
         env_[:fade] = np.linspace(0, 1, fade)
         env_[-fade:] = np.linspace(1, 0, fade)
-    data = (wave * env_ * vol * 32767).astype(np.int16)
+    data = (wave_data * env_ * vol * 32767).astype(np.int16)
     if mix_ch == 2:
         data = np.column_stack([data, data])
     return pygame.sndarray.make_sound(np.ascontiguousarray(data))
@@ -125,7 +135,19 @@ def init_hidden(hidden_size, gpu_id):
     return hx, cx
 
 
-def build_preview(nes_bgr, gray_80, actions, action_id, cue_active, fps, cam_fps, ground_info=None):
+def build_preview(
+    nes_bgr,
+    gray_80,
+    actions,
+    action_id,
+    cue_active,
+    fps,
+    cam_fps,
+    ground_info=None,
+    obs_label=None,
+    obs_conf=0.0,
+    obs_thresh=0.75,
+):
     nes_big = cv2.resize(nes_bgr, (512, 480), interpolation=cv2.INTER_NEAREST)
     model_vis = cv2.resize(
         np.clip(gray_80, 0, 255).astype(np.uint8),
@@ -139,24 +161,38 @@ def build_preview(nes_bgr, gray_80, actions, action_id, cue_active, fps, cam_fps
     canvas[:240, 512:] = model_vis
 
     buttons = "+".join(actions[action_id])
-    cue_text = "HOLD JUMP (A)" if cue_active else "RELEASE"
+    cue_text = "HOLD" if cue_active else "RELEASE"
     cue_color = (0, 255, 0) if cue_active else (180, 180, 180)
 
-    cv2.putText(canvas, f"Action: {buttons}", (522, 275), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (255, 255, 255), 2)
-    cv2.putText(canvas, f"Cue   : {cue_text}", (522, 310), cv2.FONT_HERSHEY_SIMPLEX, 0.65, cue_color, 2)
+    cv2.putText(canvas, f"Action: {buttons}", (522, 268), cv2.FONT_HERSHEY_SIMPLEX, 0.60, (255, 255, 255), 2)
+    cv2.putText(canvas, f"Cue   : {cue_text}", (522, 296), cv2.FONT_HERSHEY_SIMPLEX, 0.60, cue_color, 2)
+    y = 324
+    if obs_label is not None:
+        obs_active = obs_label != "none" and obs_conf >= obs_thresh
+        obs_text = f"{obs_label.upper()} ({obs_conf:.0%})" if obs_label != "none" else "none"
+        obs_color = (0, 220, 255) if obs_active else (180, 180, 180)
+        cv2.putText(canvas, f"Obs   : {obs_text}", (522, y), cv2.FONT_HERSHEY_SIMPLEX, 0.60, obs_color, 2)
+        y += 28
     if ground_info is not None:
         is_ground, p_ground = ground_info
         g_text = f"Ground: {'YES' if is_ground else 'AIR'} ({p_ground:.2f})"
         g_color = (0, 220, 255) if is_ground else (120, 160, 255)
-        cv2.putText(canvas, g_text, (522, 345), cv2.FONT_HERSHEY_SIMPLEX, 0.6, g_color, 2)
-    cv2.putText(canvas, f"Steps/s: {fps:.1f} (target 15)", (522, 380), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1)
-    cv2.putText(canvas, f"Cam fps: {cam_fps:.1f}", (522, 410), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1)
-    cv2.putText(canvas, "Q/ESC: quit  R: reset", (522, 450), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (180, 180, 180), 1)
+        cv2.putText(canvas, g_text, (522, y), cv2.FONT_HERSHEY_SIMPLEX, 0.58, g_color, 2)
+    cv2.putText(canvas, f"Steps/s: {fps:.1f} (target 15)", (522, 382), cv2.FONT_HERSHEY_SIMPLEX, 0.56, (255, 255, 255), 1)
+    cv2.putText(canvas, f"Cam fps: {cam_fps:.1f}", (522, 408), cv2.FONT_HERSHEY_SIMPLEX, 0.56, (255, 255, 255), 1)
+    cv2.putText(canvas, "Q/ESC: quit  R: reset", (522, 462), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (180, 180, 180), 1)
     return canvas
 
 
 def parse_args():
     parser = argparse.ArgumentParser(description="MARIO_CAM_ASSIST_LIVE")
+    parser.add_argument(
+        "--mode",
+        choices=["narrator", "obstacle"],
+        default="narrator",
+        help="narrator = 700 Hz jump tone + narrator commentary (main); "
+        "obstacle = rising jump glide/pop + obstacle voice callouts",
+    )
     parser.add_argument("--source", default="2", help="camera index (e.g. 2) or stream URL")
     parser.add_argument("--matrix", default="M.npy", help="saved perspective transform M.npy")
     parser.add_argument("-lmr", "--load-model-dir", default="trained_models/")
@@ -190,7 +226,7 @@ def parse_args():
         default=None,
         help="optional path to [mean, std] .npy file (e.g. emu_stats.npy) for linear contrast matching",
     )
-    # --- cue & audio settings (matching human_play.py)
+    # --- cue & audio settings (matching assist_play.py)
     parser.add_argument(
         "--max-cue-steps",
         type=int,
@@ -206,7 +242,7 @@ def parse_args():
     parser.add_argument(
         "--ground-model",
         default=None,
-        help="optional MobileNetV3 ground detector .pt (gates mid-air starts and stops beep on landing)",
+        help="optional MobileNetV3 ground detector .pt (gates mid-air starts and stops cue on landing)",
     )
     parser.add_argument(
         "--ground-thresh",
@@ -214,15 +250,27 @@ def parse_args():
         default=0.5,
         help="probability threshold for classifying Mario as on_ground (default: 0.5)",
     )
+    # --- obstacle mode options
+    parser.add_argument(
+        "--obstacle-model",
+        default=str(DEFAULT_OBSTACLE_MODEL),
+        help="obstacle mode: path to trained obstacle_mobilenet.pt checkpoint",
+    )
+    parser.add_argument("--sounds-dir", default=str(DEFAULT_SOUNDS_DIR), help="obstacle mode: folder with goomba/hole/pipe audio clips")
+    parser.add_argument("--obs-conf", type=float, default=0.75, help="obstacle mode: min confidence to use an obstacle detection")
+    parser.add_argument("--obs-confirm", type=int, default=2, help="obstacle mode: consecutive steps needed before announcing")
+    parser.add_argument("--obs-cooldown", type=float, default=1.5, help="obstacle mode: seconds before repeating same obstacle")
+    parser.add_argument("--obs-volume", type=float, default=1.0, help="obstacle mode: voice clip volume (0.0 - 1.0)")
+    parser.add_argument("--obs-every", type=int, default=1, help="obstacle mode: run obstacle detector every N agent steps")
     parser.add_argument("--no-display", action="store_true", help="run headless without OpenCV preview")
     parser.add_argument("--log", action="store_true", help="print live cue events")
-    # --- narrator signals (phase 1: logging only)
+    # --- narrator mode options
     parser.add_argument(
         "--log-csv",
         nargs="?",
         const="auto",
         default=None,
-        help="write per-step signals (value, p_jump, brightness, scroll, ...) to a CSV; "
+        help="narrator mode: write per-step signals (value, p_jump, brightness, scroll, ...) to a CSV; "
         "without a path -> logs/cam_signals_<time>.csv",
     )
     add_narrator_args(parser)
@@ -269,24 +317,52 @@ def main():
 
     hx, cx = init_hidden(hidden_size, args.gpu_id)
 
-    # ---------------------------------------------------------------- narrator
-    narrator = Narrator.from_args(args, actions)
-    log_path = resolve_log_path(args.log_csv, "cam_signals")
-    sig_log = SignalLogger(log_path) if log_path else None
-    if sig_log:
-        print(f"Logging signals to {log_path}")
     ground_detector = None
     if args.ground_model:
-        from object_detection.predictor import GroundDetector
-
         ground_detector = GroundDetector(resolve_path(args.ground_model), gpu_id=args.gpu_id)
 
-    # ------------------------------------------------------------------ sounds
-    #pygame.mixer.pre_init(44100, -16, 2, args.audio_buffer)
-    #pygame.init()
-    mix_freq, _, mix_ch = pygame.mixer.get_init()
-    snd_hold = pan_sound(make_tone(mix_freq, mix_ch, 0.1, JUMP_HZ, fade_ms=0), args.guide_ear)
+    # -------------------------------------------------------------- mode setup
+    narrator = None
+    sig_log = None
+    obs_detector = None
+    obs_announcer = None
+    snd_hold = None
+    rising_cue = None
+
     ch_cue = pygame.mixer.Channel(0)
+    if args.mode == "obstacle":
+        obs_detector = ObstacleDetector(resolve_path(args.obstacle_model), gpu_id=args.gpu_id)
+        ch_voice = pygame.mixer.Channel(1)
+        ch_pop = pygame.mixer.Channel(2)
+        cue_dur = max(2.5, args.max_cue_steps * max(1, args.skip_rate) / 60.0 + 0.5)
+        rising_cue = make_rising_jump_cue(
+            ch_hold=ch_cue,
+            ch_pop=ch_pop,
+            seconds=cue_dur,
+            volume=0.10,
+            use_pygame=True,
+        )
+        obs_sounds = load_obstacle_sounds(
+            resolve_path(args.sounds_dir),
+            obs_detector.classes,
+            volume=args.obs_volume,
+        )
+        obs_announcer = ObstacleAnnouncer(
+            obs_sounds,
+            ch_voice,
+            conf_thresh=args.obs_conf,
+            confirm_steps=args.obs_confirm,
+            cooldown_s=args.obs_cooldown,
+        )
+    else:
+        narrator = Narrator.from_args(args, actions)
+        log_path = resolve_log_path(args.log_csv, "cam_signals")
+        sig_log = SignalLogger(log_path) if log_path else None
+        if sig_log:
+            print(f"Logging signals to {log_path}")
+        mix_freq, _, mix_ch = pygame.mixer.get_init()
+        snd_hold = pan_sound(make_tone(mix_freq, mix_ch, 0.1, JUMP_HZ, fade_ms=0), args.guide_ear)
+    print(f"Mode: {args.mode}")
 
     # ------------------------------------------------------------------ camera
     cap = cv2.VideoCapture(source)
@@ -314,6 +390,8 @@ def main():
 
     advised_action = 0
     last_said = ""
+    obs_label = "none" if args.mode == "obstacle" else None
+    obs_conf = 0.0
     last_gray_80 = np.zeros((80, 80), dtype=np.float32)
     last_time = time.monotonic()
     fps = 0.0
@@ -354,7 +432,17 @@ def main():
                 if args.gpu_id >= 0:
                     obs_tensor = obs_tensor.cuda(args.gpu_id)
 
-                # 3) Query agent directly on the current camera observation
+                # 3) Obstacle mode: run obstacle classifier for early voice callouts on Channel(1)
+                if obs_detector is not None and (step_count - 1) % max(1, args.obs_every) == 0:
+                    obs_label, obs_conf = obs_detector.predict(nes_rgb)
+                    announced = obs_announcer.update(obs_label, obs_conf)
+                    if announced and args.log:
+                        print(
+                            f"SPOTTER   at step={step_count} label={obs_label} conf={obs_conf:.2f}",
+                            flush=True,
+                        )
+
+                # 4) Query agent directly on the current camera observation
                 advised_action, value, logit, hx, cx = policy(model, obs_tensor, hx, cx)
                 advise_jump = has_a(actions, advised_action)
 
@@ -364,25 +452,36 @@ def main():
                 else:
                     on_ground = True
 
+                # 5) Play jump hold cue (rising glide+pop in obstacle mode; 700 Hz tone in narrator mode)
                 if not advise_jump:
                     wait_release = False
 
-                # 4) Play tone continuously while player should hold jump ('A')
                 if not cue_active:
                     if advise_jump and not wait_release and on_ground:
-                        ch_cue.play(snd_hold, loops=-1)
+                        if args.mode == "obstacle":
+                            if rising_cue is not None:
+                                rising_cue.start()
+                        else:
+                            ch_cue.play(snd_hold, loops=-1)
                         cue_active = True
                         cue_steps = 0
                         cue_was_in_air = False
                         if args.log:
-                            print(f"CUE START at step={step_count} action={actions[advised_action]}", flush=True)
+                            print(
+                                f"CUE START at step={step_count} action={actions[advised_action]}",
+                                flush=True,
+                            )
                 else:
                     cue_steps += 1
                     if ground_detector is not None and not on_ground:
                         cue_was_in_air = True
                     landed = ground_detector is not None and cue_was_in_air and on_ground
                     if (not advise_jump) or landed or cue_steps >= args.max_cue_steps:
-                        ch_cue.fadeout(15)
+                        if args.mode == "obstacle":
+                            if rising_cue is not None:
+                                rising_cue.release()
+                        else:
+                            ch_cue.fadeout(15)
                         cue_active = False
                         cue_was_in_air = False
                         wait_release = advise_jump
@@ -395,19 +494,19 @@ def main():
                                 reason = "release"
                             print(f"CUE STOP  at step={step_count} (held {cue_steps} steps, {reason})", flush=True)
 
-                # 5) Narrator: events + commentary in the other ear (never starts over a cue)
-                nout = narrator.step(nes_rgb, value, logit, cue_active)
-                if nout["said"]:
-                    last_said = nout["said"]["text"]
-
-                if sig_log is not None:
-                    sig_log.write({
-                        "step": step_count,
-                        "action": advised_action,
-                        "advise_jump": advise_jump,
-                        "cue_active": cue_active,
-                        **narrator.log_fields(nout),
-                    })
+                # 6) Narrator mode: events + commentary in the other ear (never starts over a cue)
+                if narrator is not None:
+                    nout = narrator.step(nes_rgb, value, logit, cue_active)
+                    if nout["said"]:
+                        last_said = nout["said"]["text"]
+                    if sig_log is not None:
+                        sig_log.write({
+                            "step": step_count,
+                            "action": advised_action,
+                            "advise_jump": advise_jump,
+                            "cue_active": cue_active,
+                            **narrator.log_fields(nout),
+                        })
 
                 now = time.monotonic()
                 dt = now - last_time
@@ -417,26 +516,40 @@ def main():
 
             if not args.no_display:
                 preview = build_preview(
-                    nes_bgr, last_gray_80, actions, advised_action, cue_active, fps, cam_fps, ground_info=ground_info
+                    nes_bgr,
+                    last_gray_80,
+                    actions,
+                    advised_action,
+                    cue_active,
+                    fps,
+                    cam_fps,
+                    ground_info=ground_info,
+                    obs_label=obs_label,
+                    obs_conf=obs_conf,
+                    obs_thresh=args.obs_conf,
                 )
                 if last_said:
-                    cv2.putText(preview, last_said[:34], (522, 430), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (120, 200, 255), 1)
-                cv2.imshow("Mario Camera - live cues (Q/ESC to quit)", preview)
+                    cv2.putText(preview, last_said[:34], (522, 434), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (120, 200, 255), 1)
+                cv2.imshow(f"Mario Camera - live cues [{args.mode}] (Q/ESC to quit)", preview)
                 key = cv2.waitKey(1) & 0xFF
                 if key in (ord("q"), 27):
                     break
                 if key == ord("r"):
                     hx, cx = init_hidden(hidden_size, args.gpu_id)
                     frame_stack.clear()
-                    narrator.tracker.reset()
+                    if narrator is not None:
+                        narrator.tracker.reset()
                     pygame.mixer.stop()
                     cue_active = False
                     cue_steps = 0
                     cue_was_in_air = False
                     wait_release = False
+                    if obs_announcer is not None:
+                        obs_announcer.reset()
+                        obs_label, obs_conf = "none", 0.0
                     if args.log:
                         print("RESET LSTM state and frame stack", flush=True)
-                if key == ord("s"):
+                if key == ord("s") and narrator is not None:
                     narrator.set_reference(cv2.cvtColor(nes_bgr, cv2.COLOR_BGR2RGB))
                     print("Level start frame set (narrator reset detection)", flush=True)
 
@@ -445,6 +558,8 @@ def main():
     finally:
         if sig_log is not None:
             sig_log.close()
+        if rising_cue is not None:
+            rising_cue.close()
         pygame.mixer.stop()
         pygame.mixer.quit()
         cap.release()

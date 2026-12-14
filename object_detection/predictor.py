@@ -20,7 +20,6 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_OBSTACLE_MODEL = ROOT_DIR / "trained_models" / "obst_detection" / "obstacle_mobilenet.pt"
 DEFAULT_GROUND_MODEL = ROOT_DIR / "trained_models" / "ground_detection" / "ground_mobilenet.pt"
 DEFAULT_SOUNDS_DIR = ROOT_DIR / "sounds"
-AUDIO_MODES = ("copilot", "voice-jump", "voice-only", "beep-only")
 AUDIO_EXTENSIONS = (".wav", ".mp3", ".ogg", ".m4a")
 
 
@@ -96,7 +95,7 @@ def _decode_audio_pcm(path, sample_rate=44100, channels=1):
     return np.frombuffer(proc.stdout, dtype=np.float32).copy()
 
 
-def _pcm_to_pygame_sound(samples, mix_ch, volume=1.0):
+def _pcm_to_pygame_sound(samples, mix_ch, volume=1.0, ear="both"):
     """Convert float32 mono PCM in [-1, 1] to a pygame.mixer.Sound."""
     import pygame
 
@@ -104,16 +103,20 @@ def _pcm_to_pygame_sound(samples, mix_ch, volume=1.0):
     pcm = (clipped * 32767.0).astype(np.int16)
     if mix_ch == 2:
         pcm = np.column_stack([pcm, pcm])
+        if ear in ("left", "right"):
+            pcm[:, 1 if ear == "left" else 0] = 0
     snd = pygame.sndarray.make_sound(np.ascontiguousarray(pcm))
     snd.set_volume(max(0.0, min(1.0, float(volume))))
     return snd
 
 
-def _write_temp_wav(samples, sample_rate=44100, volume=1.0, prefix="mario_cue_"):
+def _write_temp_wav(samples, sample_rate=44100, volume=1.0, prefix="mario_cue_", ear="both"):
     """Write float32 mono PCM to a stereo 16-bit temporary WAV file."""
     clipped = np.clip(samples * max(0.0, min(1.0, float(volume))), -1.0, 1.0)
     pcm = (clipped * 32767.0).astype(np.int16)
     stereo = np.column_stack([pcm, pcm])
+    if ear in ("left", "right"):
+        stereo[:, 1 if ear == "left" else 0] = 0
     tmp = tempfile.NamedTemporaryFile(prefix=prefix, suffix=".wav", delete=False)
     tmp.close()
     with wave.open(tmp.name, "wb") as wf:
@@ -238,7 +241,7 @@ class RisingJumpCue:
         self._temp_files.clear()
 
 
-def make_rising_jump_cue(ch_hold, ch_pop=None, seconds=2.5, volume=0.10, use_pygame=True):
+def make_rising_jump_cue(ch_hold, ch_pop=None, seconds=2.5, volume=0.10, use_pygame=True, ear="both"):
     """Create a RisingJumpCue backed by pygame.mixer or temp WAV files."""
     # Scale slightly vs raw square wave so perceived loudness matches --volume
     glide_vol = max(0.0, min(1.0, float(volume) * 1.4))
@@ -253,15 +256,15 @@ def make_rising_jump_cue(ch_hold, ch_pop=None, seconds=2.5, volume=0.10, use_pyg
         mix_freq, _, mix_ch = init
         glide_pcm = make_rising_jump_pcm(seconds=seconds, sample_rate=mix_freq)
         pop_pcm = make_release_pop_pcm(sample_rate=mix_freq)
-        glide_snd = _pcm_to_pygame_sound(glide_pcm, mix_ch, volume=glide_vol)
-        pop_snd = _pcm_to_pygame_sound(pop_pcm, mix_ch, volume=pop_vol)
+        glide_snd = _pcm_to_pygame_sound(glide_pcm, mix_ch, volume=glide_vol, ear=ear)
+        pop_snd = _pcm_to_pygame_sound(pop_pcm, mix_ch, volume=pop_vol, ear=ear)
         return RisingJumpCue(glide_snd, pop_snd, ch_hold=ch_hold, ch_pop=ch_pop)
 
     sr = 44100
     glide_pcm = make_rising_jump_pcm(seconds=seconds, sample_rate=sr)
     pop_pcm = make_release_pop_pcm(sample_rate=sr)
-    glide_wav = _write_temp_wav(glide_pcm, sample_rate=sr, volume=glide_vol, prefix="mario_glide_")
-    pop_wav = _write_temp_wav(pop_pcm, sample_rate=sr, volume=pop_vol, prefix="mario_pop_")
+    glide_wav = _write_temp_wav(glide_pcm, sample_rate=sr, volume=glide_vol, prefix="mario_glide_", ear=ear)
+    pop_wav = _write_temp_wav(pop_pcm, sample_rate=sr, volume=pop_vol, prefix="mario_pop_", ear=ear)
     return RisingJumpCue(glide_wav, pop_wav, ch_hold=ch_hold, ch_pop=ch_pop, temp_files=(glide_wav, pop_wav))
 
 
@@ -299,22 +302,6 @@ def load_obstacle_sounds(sounds_dir, classes, volume=1.0):
     return sounds
 
 
-def make_temp_beep_wav(seconds=2.0, hz=700, volume=0.10, sample_rate=44100):
-    """Create a temporary 700 Hz square-wave WAV for the subprocess fallback player."""
-    n = max(int(sample_rate * seconds), 2)
-    wave_data = np.sign(np.sin(2 * np.pi * hz * np.arange(n) / sample_rate))
-    pcm = (wave_data * volume * 32767).astype(np.int16)
-    stereo = np.column_stack([pcm, pcm])
-    tmp = tempfile.NamedTemporaryFile(prefix="mario_beep_", suffix=".wav", delete=False)
-    tmp.close()
-    with wave.open(tmp.name, "wb") as wf:
-        wf.setnchannels(2)
-        wf.setsampwidth(2)
-        wf.setframerate(sample_rate)
-        wf.writeframes(np.ascontiguousarray(stereo).tobytes())
-    return Path(tmp.name)
-
-
 class SubprocessAudioChannel:
     """Non-blocking fallback channel using paplay / pw-play / aplay when pygame.mixer is unavailable."""
 
@@ -349,15 +336,14 @@ class SubprocessAudioChannel:
 
 
 class ObstacleAnnouncer:
-    """Tracks recent obstacle detections (for voice-jump) and debounces early callouts (for copilot / voice-only)."""
+    """Debounces early obstacle voice callouts on a dedicated audio channel."""
 
-    def __init__(self, sounds, channel, conf_thresh=0.75, confirm_steps=2, cooldown_s=1.5, memory_s=0.45):
+    def __init__(self, sounds, channel, conf_thresh=0.75, confirm_steps=2, cooldown_s=1.5):
         self.sounds = sounds
         self.channel = channel
         self.conf_thresh = float(conf_thresh)
         self.confirm_steps = max(1, int(confirm_steps))
         self.cooldown_s = float(cooldown_s)
-        self.memory_s = float(memory_s)
         self.reset()
 
     def reset(self):
@@ -365,24 +351,9 @@ class ObstacleAnnouncer:
         self.streak_count = 0
         self.last_spoken_label = "none"
         self.last_spoken_time = 0.0
-        self.last_seen_label = "none"
-        self.last_seen_time = 0.0
-
-    def observe(self, label, conf):
-        """Record a confident obstacle sighting without playing audio (used by voice-jump)."""
-        if label != "none" and conf >= self.conf_thresh:
-            self.last_seen_label = label
-            self.last_seen_time = time.monotonic()
-
-    def recent_obstacle(self):
-        """Return the most recent confident obstacle within memory_s, or 'none'."""
-        if self.last_seen_label != "none" and (time.monotonic() - self.last_seen_time) <= self.memory_s:
-            return self.last_seen_label
-        return "none"
 
     def update(self, label, conf):
-        """Feed one prediction in copilot / voice-only mode; returns True if an announcement clip was triggered."""
-        self.observe(label, conf)
+        """Feed one prediction; returns True if an announcement clip was triggered."""
         if label == "none" or conf < self.conf_thresh:
             self.streak_label = "none"
             self.streak_count = 0

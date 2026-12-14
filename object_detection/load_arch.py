@@ -7,7 +7,7 @@ class ObstacleMobileNet(nn.Module):
         super().__init__()
         weights = MobileNet_V3_Small_Weights.DEFAULT if pretrained else None
         base = mobilenet_v3_small(weights=weights)
-        self.features = base.features  # pretrained ImageNet backbone (out: 576 ch)
+        self.features = base.features  # MobileNetV3-Small backbone (out: 576 ch)
 
         # Reduce channels first (576 -> 64), keep 2x4 spatial layout -> tiny head!
         self.head = nn.Sequential(
