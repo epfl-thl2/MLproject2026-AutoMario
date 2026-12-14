@@ -373,7 +373,7 @@ class App:
             ui.Slider("Cue volume", 0.0, 0.3, getter("beep_volume"), setter("beep_volume")).with_tip(
                 "Loudness of the jump tone."),
             ui.Choice("Ground check", ground_opts, getter("ground"), setter("ground")).with_tip(
-                "Choose how we detect if Mario is on the ground or not (avoid unnecessary beeping, either "Game memory" or "Ground detector" classifier model)"),
+                "Choose how we detect if Mario is on the ground or not (avoid unnecessary beeping, either <Game memory> or <Ground detector> classifier model)"),
             ui.Toggle("Swap ears (cue right)", getter("swap_ears"), setter("swap_ears")).with_tip(
                 "Jump tone in the right ear, voice in the left."),
             ui.Header("Narrator"),
