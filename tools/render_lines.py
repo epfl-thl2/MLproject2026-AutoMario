@@ -2,13 +2,11 @@
 Render the narrator's line bank to audio clips + manifest.json, per language and voice.
 
     python tools/render_lines.py                                   # English, macOS `say` placeholder
-    python tools/render_lines.py --lang sv                         # Swedish placeholder (say voice Alva)
     python tools/render_lines.py --backend chatterbox --lang en --voice all     # cloned voices
-    python tools/render_lines.py --backend chatterbox --lang sv --voice zlatan
     python tools/render_lines.py --backend espeak | silent         # Linux / testing
 
 Output: sounds/narrator/<lang>/<voice>/  (voice = "say" | "espeak" | "silent" | a name from
-voices.yaml). The game picks it with --lang / --voice.
+voices.yaml). The app's Voice picker lists every rendered voice.
 
 Clips are cached by (backend, voice settings, text): after editing lines.yaml only the changed
 lines are rendered again. Every clip is trimmed, loudness-matched and faded.
@@ -242,7 +240,7 @@ def render_voice(backend, lang, voice_name, cfg, out, only):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--lang", default="en", help="en | sv (see voices.yaml)")
+    ap.add_argument("--lang", default="en", help="language from voices.yaml (en)")
     ap.add_argument("--backend", choices=["say", "espeak", "silent", "chatterbox"],
                     default="say" if sys.platform == "darwin" else "espeak")
     ap.add_argument("--voice", default=None, help="chatterbox: a name from voices.yaml, or 'all' (default)")

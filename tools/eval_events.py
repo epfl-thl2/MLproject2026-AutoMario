@@ -1,7 +1,7 @@
 """
 Check the narrator's camera-only events against the emulator's RAM truth.
 
-    python assist_play.py --model trained_models/original.dat --autoplay --delay 6 --log-csv run.csv
+    python mario_assist.py --log-csv run.csv      # play (or let the model play) in the emulator
     python tools/eval_events.py run.csv
 
 Reports: were all level resets caught (and nothing else called a reset)? Was "level clear"
@@ -24,7 +24,7 @@ def main():
     a = ap.parse_args()
     rows = list(csv.DictReader(open(a.csv, newline="")))
     if "truth_done" not in rows[0]:
-        raise SystemExit("no truth_* columns - this must be an assist_play.py log")
+        raise SystemExit("no truth_* columns - this must be an emulator log (python mario_assist.py --log-csv)")
     n = len(rows)
     ev = [set(filter(None, r.get("events", "").split("|"))) for r in rows]
     done = [r["truth_done"] == "1" for r in rows]

@@ -1,0 +1,7 @@
+# Only needed to make NEW narrator voices (tools/prepare_voice.py, tools/render_lines.py).
+# Use a separate environment with Python 3.11:  python3.11 -m venv .venv-voice
+# Also install ffmpeg (macOS: brew install ffmpeg). The first render downloads the ~3 GB Chatterbox model.
+chatterbox-tts
+pyyaml
+setuptools<81
+yt-dlp

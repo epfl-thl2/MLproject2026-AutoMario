@@ -1,6 +1,6 @@
 """
 Runtime obstacle classifier + non-blocking voice callout helper for
-assist_play.py and camera/cam_predict.py.
+the app (app/assistant.py, app/audio.py).
 """
 import shutil
 import subprocess

@@ -5,8 +5,8 @@ counts distance (sum of positive scroll), and store it in camera/narrator/levels
 The narrator uses these lengths to tell a level clear from a death, and for
 "halfway" / "almost there". Run once (any model that can finish the levels works):
 
-    python tools/measure_levels.py --model trained_models/original.dat
-    python tools/measure_levels.py --model trained_models/original.dat --levels 1-1 1-2
+    python tools/measure_levels.py --model trained_models/original_jump_model/SuperMarioBros-v0.dat
+    python tools/measure_levels.py --model trained_models/original_jump_model/SuperMarioBros-v0.dat --levels 1-1 1-2
 
 Levels the model can't finish within --attempts are skipped (the narrator then falls
 back to neutral "retry" lines on that level).
@@ -77,7 +77,7 @@ def run_level(level, model, actions, hidden, obs_rms, attempts, max_steps):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", default="trained_models/original.dat")
+    ap.add_argument("--model", default="trained_models/original_jump_model/SuperMarioBros-v0.dat")
     ap.add_argument("--rms-path", default="test_env_data/obs_rms.pkl")
     ap.add_argument("--levels", nargs="*", default=ALL_LEVELS)
     ap.add_argument("--attempts", type=int, default=6)
