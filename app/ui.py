@@ -25,6 +25,11 @@ class Widget:
     def __init__(self):
         self.rect = pygame.Rect(0, 0, 0, self.h)
         self.visible = lambda: True
+        self.tip = None  # short explanation shown when the mouse hovers over the widget
+
+    def with_tip(self, text):
+        self.tip = text
+        return self
 
     def handle(self, ev):
         return False
@@ -220,6 +225,36 @@ class Panel:
         for w in self.widgets:
             if w.visible():
                 w.draw(surf)
+
+
+def draw_tooltip(surf, widgets, max_w=300):
+    """If the mouse is over a visible widget that has a tip, draw the tip in a box next to the mouse."""
+    pos = pygame.mouse.get_pos()
+    w = next((w for w in widgets if w.tip and w.visible() and w.rect.w and w.rect.collidepoint(pos)), None)
+    if w is None:
+        return False
+    f = font(14)
+    lines, cur = [], ""
+    for word in w.tip.split():
+        if cur and f.size(f"{cur} {word}")[0] > max_w:
+            lines.append(cur)
+            cur = word
+        else:
+            cur = f"{cur} {word}".strip()
+    lines.append(cur)
+    lh = f.get_linesize()
+    box = pygame.Rect(0, 0, max(f.size(t)[0] for t in lines) + 20, lh * len(lines) + 14)
+    box.topright = (pos[0] - 12, pos[1] + 14)          # left of the mouse: the panel is on the right
+    if box.bottom > surf.get_height() - 4:              # near the bottom: show it above the mouse
+        box.bottom = pos[1] - 10
+    if box.x < 4:                                       # near the left edge: show it right of the mouse
+        box.x = pos[0] + 16
+    box.clamp_ip(surf.get_rect())
+    pygame.draw.rect(surf, (12, 13, 17), box, border_radius=6)
+    pygame.draw.rect(surf, ACCENT2, box, 1, border_radius=6)
+    for i, t in enumerate(lines):
+        surf.blit(f.render(t, True, FG), (box.x + 10, box.y + 7 + i * lh))
+    return True
 
 
 def blit_frame(surf, rgb, rect):

@@ -186,7 +186,7 @@ class App:
                 self.go("source" if who == "human" else "play")
             return f
         self._menu("AutoMario", "Super Mario Bros 1-1 with audio guidance for blind players", [
-            ("I play, with guidance", "Jump cues in one ear, commentary in the other", pick("human")),
+            ("I play, with guidance", "Hold RIGHT all the time, JUMP only while the tone plays", pick("human")),
             ("The model plays like a human", f"Reduced 3-action model, every press {HUMAN_DELAY_MS} ms late like a human",
              pick("model_human")),
             ("The model plays by itself", "The original full model plays the whole game, all levels, no delay",
@@ -366,27 +366,44 @@ class App:
         w = [
             ui.Header("Guidance"),
             ui.Choice("Style", [("narrator", "Beep + narrator"), ("obstacle", "Glide + obstacles")],
-                      getter("mode"), setter("mode")),
-            ui.Toggle("Jump cues", getter("cues"), setter("cues")),
-            ui.Slider("Cue volume", 0.0, 0.3, getter("beep_volume"), setter("beep_volume")),
-            ui.Choice("Ground check", ground_opts, getter("ground"), setter("ground")),
-            ui.Toggle("Swap ears (cue right)", getter("swap_ears"), setter("swap_ears")),
+                      getter("mode"), setter("mode")).with_tip(
+                "Choose your guidance style! Narrator or obstacle warnings"),
+            ui.Toggle("Jump cues", getter("cues"), setter("cues")).with_tip(
+                "The jump tone. Off = no guidance, only the commentary."),
+            ui.Slider("Cue volume", 0.0, 0.3, getter("beep_volume"), setter("beep_volume")).with_tip(
+                "Loudness of the jump tone."),
+            ui.Choice("Ground check", ground_opts, getter("ground"), setter("ground")).with_tip(
+                "Choose how we detect if Mario is on the ground or not (avoid unnecessary beeping, either "Game memory" or "Ground detector" classifier model)"),
+            ui.Toggle("Swap ears (cue right)", getter("swap_ears"), setter("swap_ears")).with_tip(
+                "Jump tone in the right ear, voice in the left."),
             ui.Header("Narrator"),
-            ui.Toggle("Narrator", getter("narrator"), setter("narrator")),
-            ui.Choice("Voice", voice_options, getter("voice"), setter("voice")),
+            ui.Toggle("Narrator", getter("narrator"), setter("narrator")).with_tip(
+                "The commentator reacting to your run: deaths, new bests, halfway, and so on."),
+            ui.Choice("Voice", voice_options, getter("voice"), setter("voice")).with_tip(
+                "Who speaks. Mix: the voices take turns."),
             ui.Choice("Talks", [("quiet", "Quiet"), ("normal", "Normal"), ("chatty", "Chatty")],
-                      getter("chatty"), setter("chatty")),
-            ui.Slider("Voice volume", 0.0, 1.0, getter("voice_volume"), setter("voice_volume")),
+                      getter("chatty"), setter("chatty")).with_tip("How often the commentator speaks."),
+            ui.Slider("Voice volume", 0.0, 1.0, getter("voice_volume"), setter("voice_volume")).with_tip(
+                "Loudness of the commentator. It gets quieter while the jump tone plays."),
             ui.Header("Obstacle callouts"),
-            ui.Toggle("Callouts", getter("callouts"), setter("callouts")),
-            ui.Slider("Min confidence", 0.3, 0.99, getter("obs_conf"), setter("obs_conf")),
-            ui.Slider("Callout volume", 0.0, 1.0, getter("obs_volume"), setter("obs_volume")),
+            ui.Toggle("Callouts", getter("callouts"), setter("callouts")).with_tip(
+                "Spoken warnings when a goomba, pipe or hole is coming."),
+            ui.Slider("Min confidence", 0.3, 0.99, getter("obs_conf"), setter("obs_conf")).with_tip(
+                "How sure the obstacle detector must be to speak. Higher = fewer false alarms, but some warnings "
+                "come late or not at all."),
+            ui.Slider("Callout volume", 0.0, 1.0, getter("obs_volume"), setter("obs_volume")).with_tip(
+                "Loudness of the obstacle warnings."),
             ui.Header("Model"),
-            ui.Choice("Jump model", models, self.model_path, model_set),
-            ui.Label("Jump model: original, 10 actions (fixed)"),
-            ui.Label(f"Reaction delay: {HUMAN_DELAY_STEPS} steps = {HUMAN_DELAY_MS} ms (fixed)"),
-            ui.Choice("Level", [(lv, lv) for lv in LEVELS], getter("level"), level_set),
-            ui.Toggle("Denoise camera", getter("denoise"), setter("denoise")),
+            ui.Choice("Jump model", models, self.model_path, model_set).with_tip(
+                "Which trained model gives the cues (or plays)."),
+            ui.Label("Jump model: original, 10 actions (fixed)").with_tip(
+                "The original model is the only one that plays every level."),
+            ui.Label(f"Reaction delay: {HUMAN_DELAY_STEPS} steps = {HUMAN_DELAY_MS} ms (fixed)").with_tip(
+                "Every press of the model happens this late, like a human reacting to the tone."),
+            ui.Choice("Level", [(lv, lv) for lv in LEVELS], getter("level"), level_set).with_tip(
+                "Which level the model plays. Changing it restarts there."),
+            ui.Toggle("Denoise camera", getter("denoise"), setter("denoise")).with_tip(
+                "Smooths the camera picture a little before the model sees it. Can help with a grainy image."),
         ]
         w[7].visible = w[8].visible = w[9].visible = w[10].visible = w[6].visible = narr
         w[11].visible = w[12].visible = w[13].visible = w[14].visible = obst
@@ -408,12 +425,17 @@ class App:
         def restart():
             self.restart = True
 
-        b = [ui.Button(lambda: "Resume" if self.paused else "Pause", pause, h=36, color=ui.ACCENT2),
-             ui.Button("Restart", restart, h=36, color=ui.OFF)]
+        b = [ui.Button(lambda: "Resume" if self.paused else "Pause", pause, h=36, color=ui.ACCENT2).with_tip(
+                 "Freeze the game and the sound (P)."),
+             ui.Button("Restart", restart, h=36, color=ui.OFF).with_tip(
+                 "Emulator: start the level again. Camera: clear the model's memory of the last frames." if cam
+                 else "Start the level again.")]
         if cam:
-            b += [ui.Button("Set level start", lambda: setattr(self, "mark_start", True), h=36, color=ui.OFF),
-                  ui.Button("Recalibrate", lambda: self.go("calibrate"), h=36, color=ui.OFF)]
-        b += [ui.Button("Menu", lambda: self.go("menu"), h=36, color=ui.ACCENT)]
+            b += [ui.Button("Set level start", lambda: setattr(self, "mark_start", True), h=36, color=ui.OFF)
+                  .with_tip("Press while the start of 1-1 is on screen, so the narrator recognises restarts."),
+                  ui.Button("Recalibrate", lambda: self.go("calibrate"), h=36, color=ui.OFF)
+                  .with_tip("Click the corners of the game picture again, if the camera moved.")]
+        b += [ui.Button("Menu", lambda: self.go("menu"), h=36, color=ui.ACCENT).with_tip("Back to the main menu (Esc).")]
         x = GAME.x
         for btn in b:
             wdt = 150 if isinstance(btn.label, str) and len(btn.label) > 9 else 110
@@ -463,8 +485,14 @@ class App:
         for b in buttons:
             b.draw(win)
         if self.who == "human" and self.source == "emulator":
-            hint = ui.font(14).render("Arrows move · Z / Space jump · X run · P pause · Esc menu", True, ui.MUTED)
-            win.blit(hint, hint.get_rect(topright=(GAME.right, BAR_Y + 10)))
+            # the player must ONLY hold right and jump on the tone: that is all the model's cues assume
+            l1 = ui.font(15, True).render("Hold RIGHT always · SPACE only while the tone plays", True, ui.FG)
+            l2 = ui.font(13).render("No other keys - the cues assume right + jump only  ·  P pause  ·  Esc menu",
+                                    True, ui.MUTED)
+            win.blit(l1, l1.get_rect(topright=(GAME.right, BAR_Y)))
+            win.blit(l2, l2.get_rect(topright=(GAME.right, BAR_Y + 20)))
+        # while a tip is shown, every frame is a full redraw (the fast path would paint over it)
+        self.tip_showing = ui.draw_tooltip(win, panel.widgets + buttons)
         pygame.display.flip()
 
     def play_events(self, panel, buttons):
@@ -539,7 +567,7 @@ class App:
                 self.play_events(panel, buttons)
             byte = st["byte"] if model_plays else keyboard_byte()
             st["frame"] = st.get("frame", 0) + 1
-            if busy or st["frame"] % 4 == 1:
+            if busy or st["frame"] % 4 == 1 or getattr(self, "tip_showing", False):
                 self.draw_play(src.screen, st["hud"], panel, buttons)
             else:
                 self.draw_game_only(src.screen)

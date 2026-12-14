@@ -57,42 +57,47 @@ One window opens. Choose who plays:
 
 | Choice | What happens |
 |---|---|
-| **I play, with guidance** | You play with the keyboard (arrows move, Z or Space jump, X run). Choose **on this computer** (emulator) or **on my own screen, through a camera** |
-| **The model plays like a human** | The reduced 3-action model plays in the emulator, and every button press happens **267 ms late** (4 decisions), like a human reacting to the tone. You hear exactly the cues a player would get and see what following them leads to. Pick any level in the panel |
-| **The model plays by itself** | The original SuperMarioRL model (all 10 actions, no delay) plays the **whole game**, level after level. This shows what the agent can do without a human in the loop |
+| **You play, with guidance** | You play, guided by the tone: **hold Right the whole time, and hold Jump only while the tone plays** (see below). You can play on the emulator or on your own screen via a camera |
+| **The model simulates a human** | The reduced 3-action model plays in the emulator, and every button press happens **267 ms late**, like a human reacting to the tone. You hear exactly the cues a player would get and see what following them leads to. |
+| **The model plays by itself** | The original SuperMarioRL model (all 10 actions, no delay) plays the **whole game**, showing what the agent can do |
+
+> [!!! IMPORTANT !!!]
+> **When playing with guidance:**
+> - **Hold Right the whole time.** Never let go, never press Left, Down or Run (B).
+> - **Press and hold Jump exactly while the tone plays, and let go when it stops.** 
+>
+> The guiding model was trained with only these actions (*nothing*, *right*, *right + jump*), and
+> every cue assumes you are walking right and not running. The emulator still accepts every key
+> (arrows, Z or Space = jump, X = run), but any other input moves Mario somewhere the model does
+> not expect, and its cues stop making sense. In the emulator: hold the **Right arrow**, and use
+> **Space** (or Z) for jumping.
 
 **Connecting a camera.** Any camera your computer sees as a webcam works: a USB webcam, or a phone.
-The app lists every camera it finds. The camera films the screen you play on, so put it on a stand or
-tripod, facing the screen, with the whole game picture in view.
+The app lists every camera it finds. The camera films the screen you play on, so make it face the screen, with the whole game clearly visible.
 
-- **iPhone + Mac: Continuity Camera, nothing to install.** Needs iOS 16+ on an iPhone XR or newer,
+- **iPhone + Mac: Continuity Camera, nothing to install.** iOS 16+ on an iPhone XR or newer,
   macOS Ventura 13+, and both devices signed in to the same Apple Account with Wi-Fi and Bluetooth
   on. Mount the iPhone (locked, landscape, rear camera towards the screen) near the Mac. It then shows up
   as a camera, wirelessly or over USB.
 - **Android:** install the **DroidCam** app on the phone and the DroidCam client on the computer.
   The client exists for **Windows and Linux**; connect over Wi-Fi or USB, and the phone appears as a
-  webcam. On a Mac, use a webcam app with a macOS client instead, such as Camo or Iriun.
+  webcam.
   Phones with **Android 14 or later** often need no app at all.
 - **macOS:** the first time, allow the Terminal (or your editor) to use the camera, under System
   Settings > Privacy & Security > Camera.
 
-The app uses the camera image as your computer sees it. A phone camera app that only streams to a web
-address is not enough: it has to appear as a webcam.
-
 **Camera setup** (first time only): pick your camera, show level 1-1 on your screen, press **Capture**,
 then click the four corners of the game picture (top-left, top-right, bottom-right, bottom-left).
-The calibration is saved and reused next time; use **Recalibrate** if the camera moved. Press
-**Set level start** while the start of 1-1 is on screen so the narrator can recognise each restart.
+The calibration is saved and reused next time; use **Recalibrate** if the camera moved. 
 
-**While playing**, the panel on the right changes everything live:
+**While playing**, the panel on the right changes everything live. Hover over a control to see what
+it does:
 
-- **Style**: *Beep + narrator* (steady tone, commentator) or *Glide + obstacles* (rising tone with a pop on
-  release, obstacle callouts)
-- **Jump cues** on/off and volume, **Swap ears**
+- **Style**: *Beep + narrator* (commentator) or *Glide + obstacles* (obstacle callouts)
+- **Jump cues** on/off and volume
 - **Ground check**: a new cue may only start while Mario stands on the ground. In the emulator this
   comes from the game's memory; with a camera, from the ground detector
-- **Narrator**: on/off, voice (Mario-inspired, Vader-inspired, Ola-inspired, or a mix), how much it
-  talks, volume
+- **Narrator**: on/off, voice (Mario-inspired, Vader-inspired, Ola-inspired, or a mix)
 - **Obstacle callouts**: on/off, minimum confidence, volume
 - **Jump model**, the **level** (model plays like a human) and **denoise** (camera)
 
@@ -116,46 +121,26 @@ human can follow it by ear:
 
 1. **Reduced action space.** The original agent uses 10 button combinations, including sprinting (B)
    and pressing several buttons at once, which nobody can be told by sound in real time. Our models only
-   choose between **NOOP, right, right+A**. The tone simply means "hold A", and you hold right all the time.
+   choose between **NOOP, right, right+A**. The tone simply means "hold jump", and you hold right all the time.
 2. **Reaction delay.** A human needs time to react to a tone. During training, every action is executed
    **4 steps (267 ms) late** (`--delay 4`), so the agent learns to ask for jumps early enough for
    a person to react.
 
 Trained models in `trained_models/`:
 
-| Folder | Actions | Trained on | Used for |
-|---|---|---|---|
-| `original_jump_model` | 10 (full) | all 32 levels, no delay (SuperMarioRL's pretrained model) | *the model plays by itself* |
-| `latency_red_action` | 3 | 1-1 and 1-2, 4-step delay | emulator guidance, *the model plays like a human* |
-| `lat_red_act_noise_cam_jump_model` | 3 | as above, plus artificial camera noise on the frames | camera guidance |
-| `latency_red_action_29` | 3 | 29 levels, 4-step delay (experiment, see below) | not used by default |
+| Folder | Actions | Trained on |
+|---|---|---|
+| `original_jump_model` | 10 (full) | all 32 levels, no delay (SuperMarioRL's pretrained model) |
+| `latency_red_action` | 3 | 1-1, 4-step delay |
+| `lat_red_act_noise_cam_jump_model` | 3 | as above, plus artificial camera noise on the frames |
+| `latency_red_action_29` | 3 | 29 levels, 4-step delay (experiment, see below) |
 
 **Why level 1-1 only.** We also trained the 3-action, delayed model on 29 of the 32 levels
-(`latency_red_action_29`), leaving out the maze castles 4-4, 7-4 and 8-4: 58 workers on 2 GPUs,
-starting from the 1-1 model, stopped automatically after 13.6 hours when the test reward stopped
-improving. It generalises much better than the 1-1 model (about 3x the distance over all levels and
-it clears 1-4, 3-2, 3-4, 4-1, 5-1 and 6-1), but most levels are still not cleared, and some it never
-gets past at all, always at the same spot: 1-3 and 5-3 (long jumps between floating platforms) and
-4-3 and 6-4. These very likely need a running jump (B), which our action space leaves out. More
+(`latency_red_action_29`), leaving out the maze castles 4-4, 7-4 and 8-4.  It generalises much better than the 1-1 model but most levels are still not cleared, and some it never
+gets past at all. These very likely need a running jump (B), which our action space leaves out. More
 fundamentally, the later levels need long, precise sequences of jumps with very little time between
 them: a blind player cannot follow that from a single tone in real time, however good the agent is.
-Level 1-1 is where the guidance is actually followable, so guided play is limited to 1-1. To see
-how the models do elsewhere, *the model plays like a human* can be started on any level, and *the
-model plays by itself* runs the whole game.
-
-Training (from the repository root):
-
-```bash
-# 3-action model with a 4-step reaction delay on 1-1 and 1-2
-python jump_model/main.py --env SuperMarioBros-v0 --action-set assist --delay 4 \
-    --stages 1-1,1-2 --train_stages --workers 8 -lrs --amsgrad -smd trained_models/assist/ --gpu-ids 0
-```
-
-- **Continuing from an existing model:** `--load -lmd <folder>/`.
-- **Stopping automatically:** `--max-hours 24 --plateau-hours 4` (the run stops when the test reward
-  stops improving).
-- **Per-test results** (level, reward, distance, flag reached) go to `test_episodes.csv` in the save folder.
-- **Always save** to a different folder than the one you load from.
+Level 1-1 is where the guidance is actually followable, so guided play is limited to 1-1. 
 
 ### Camera (`camera/`, `app/sources.py`)
 
@@ -170,43 +155,19 @@ number of outputs.
 
 The narrator only uses what a camera can see: the picture and the jump model's outputs.
 
-- **`signals.py`** measures, every step:
-  - how far the screen scrolled (distance travelled)
-  - how much the picture looks like the level's start screen, using edges so camera moiré does not
-    matter (a sudden match means a restart)
-  - score changes
-  - underground or outside
-  - the model's jump probability
-- **`events.py`** turns these signals into events:
-  - restarts, classified as death, quick death, near miss, same spot as last time, or level clear
-  - new personal best, halfway, almost there, back at your danger spot
-  - jump streaks, a long stretch of cues survived, stuck, on a roll, points
+- **`signals.py`** keeps track of game state
+- **`events.py`** turns these signals/state into events which equate to some dialogue
 - **`director.py`** picks which line to say and when:
-  - each event has a priority, a cooldown and a chance of being said
-  - lines are spaced out according to how much the narrator talks
-  - a line **never starts while the jump tone is on** or a jump is coming, so it never covers the guide
-  - recent lines are not repeated
-  - fillers come in when it has been quiet for a while
 - **`lines.yaml`** holds the ~150 lines.
-- **`sounds/narrator/en/<voice>/`** holds the voices, pre-rendered, so playing needs no AI voice model.
+- **`sounds/narrator/en/<voice>/`** holds the voices, pre-rendered
 
 ### Object detection (`object_detection/`)
 
 Two small MobileNetV3 classifiers that run on the NES picture:
 
-- **Ground detector** (`in_air` / `on_ground`): with a camera, the game's memory is not available,
-  so this is what decides whether Mario is standing. A cue may only start on the ground, and it stops
-  when he lands. Mario counts as standing from a probability of 0.3: the detector is a bit biased
-  towards "in the air", and a blocked jump cue is worse for the player than an extra one.
-- **Obstacle detector** (`none` / `goomba` / `hole` / `pipe`): triggers the voice callouts, after a
-  few confirming frames and with a cooldown, so false alarms stay rare.
+- **Ground detector** (`in_air` / `on_ground`)
+- **Obstacle detector** (`none` / `goomba` / `hole` / `pipe`)
 
-Both were trained on frames from 1-1 that were labelled automatically from the emulator's memory:
-
-```bash
-python object_detection/collect_data.py --task ground      # or --task obstacles
-python object_detection/train.py --task ground
-```
 
 ## Clone your own voice for the narrator (for fun)
 
@@ -235,32 +196,11 @@ training. Everything happens offline, once: the game then just plays the rendere
            cfg_weight: 0.4
    ```
 4. **Render all the lines in your voice.** About an hour on a laptop CPU; the first run downloads the
-   ~3 GB model. On Apple Silicon, `--device mps` can be faster.
+   ~3 GB model.
    ```bash
    python tools/render_lines.py --backend chatterbox --voice alex
    ```
 5. **Start `python automario.py`** and pick **Alex** in the Voice list.
 
 You can change or add lines in `camera/narrator/lines.yaml`; re-running `render_lines.py` only renders
-what changed. Our voices are imitations and only resemble their inspirations; please only clone voices
-of people who agree to it.
-
-## Repository layout
-
-```
-automario.py             the app (python automario.py)
-app/                     app: menus and panel (main.py, ui.py), shared assistant logic (assistant.py),
-                         emulator and camera sources (sources.py), guide tones (audio.py)
-jump_model/              A3C training code and environment (based on SuperMarioRL)
-camera/                  model loading + the narrator (camera/narrator/)
-object_detection/        ground and obstacle classifiers: data collection, training, inference
-trained_models/          jump models and detectors
-sounds/                  obstacle callouts; sounds/narrator/en/<voice>/ = rendered narrator voices
-tools/                   voice cloning (prepare_voice.py, render_lines.py) and narrator analysis
-                         (eval_events.py, plot_signals.py, measure_levels.py)
-test_env_data/           frame normalisation statistics from training
-```
-
-To check the narrator against the emulator's ground truth, record a run with
-`python automario.py --log-csv run.csv` and analyse it with `python tools/eval_events.py run.csv`
-or `python tools/plot_signals.py run.csv`.
+what changed.
