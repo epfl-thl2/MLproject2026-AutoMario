@@ -45,6 +45,7 @@ from camera.narrator import Narrator, SignalLogger, add_narrator_args  # noqa: E
 from camera.narrator.audio import pan_sound  # noqa: E402
 from camera.narrator.logger import resolve_log_path  # noqa: E402
 from object_detection.predictor import (  # noqa: E402
+    DEFAULT_GROUND_MODEL,
     DEFAULT_OBSTACLE_MODEL,
     DEFAULT_SOUNDS_DIR,
     GroundDetector,
@@ -242,7 +243,13 @@ def parse_args():
     parser.add_argument(
         "--ground-model",
         default=None,
-        help="optional MobileNetV3 ground detector .pt (gates mid-air starts and stops cue on landing)",
+        help="MobileNetV3 ground detector .pt (gates mid-air starts and stops cue on landing; "
+        "loaded automatically in obstacle mode unless --no-ground is set)",
+    )
+    parser.add_argument(
+        "--no-ground",
+        action="store_true",
+        help="disable ground detector (useful to turn off automatic ground gating in obstacle mode)",
     )
     parser.add_argument(
         "--ground-thresh",
@@ -318,8 +325,12 @@ def main():
     hx, cx = init_hidden(hidden_size, args.gpu_id)
 
     ground_detector = None
-    if args.ground_model:
-        ground_detector = GroundDetector(resolve_path(args.ground_model), gpu_id=args.gpu_id)
+    if not args.no_ground:
+        ground_model_path = args.ground_model or (
+            str(DEFAULT_GROUND_MODEL) if args.mode == "obstacle" else None
+        )
+        if ground_model_path:
+            ground_detector = GroundDetector(resolve_path(ground_model_path), gpu_id=args.gpu_id)
 
     # -------------------------------------------------------------- mode setup
     narrator = None
@@ -544,6 +555,7 @@ def main():
                     cue_steps = 0
                     cue_was_in_air = False
                     wait_release = False
+                    ground_info = None
                     if obs_announcer is not None:
                         obs_announcer.reset()
                         obs_label, obs_conf = "none", 0.0

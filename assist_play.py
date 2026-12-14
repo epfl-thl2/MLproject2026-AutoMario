@@ -92,8 +92,10 @@ from camera.narrator.audio import pan_sound  # noqa: E402
 from camera.narrator.logger import resolve_log_path  # noqa: E402
 from nes_py.wrappers import JoypadSpace  # noqa: E402
 from object_detection.predictor import (  # noqa: E402
+    DEFAULT_GROUND_MODEL,
     DEFAULT_OBSTACLE_MODEL,
     DEFAULT_SOUNDS_DIR,
+    GroundDetector,
     ObstacleAnnouncer,
     ObstacleDetector,
     SubprocessAudioChannel,
@@ -166,6 +168,20 @@ def parse_args():
     p.add_argument("--obs-cooldown", type=float, default=1.5, help="obstacle mode: seconds before repeating same obstacle")
     p.add_argument("--obs-volume", type=float, default=1.0, help="obstacle mode: voice clip volume (0.0 - 1.0)")
     p.add_argument("--obs-every", type=int, default=1, help="obstacle mode: run obstacle detector every N agent steps")
+    p.add_argument(
+        "--ground-model",
+        nargs="?",
+        const=str(DEFAULT_GROUND_MODEL),
+        default=None,
+        help="optional MobileNetV3 ground detector .pt (pass with no value for default checkpoint; "
+        "gates mid-air starts and stops cue on landing instead of RAM)",
+    )
+    p.add_argument(
+        "--ground-thresh",
+        type=float,
+        default=0.5,
+        help="probability threshold for classifying Mario as on_ground when --ground-model is used (default: 0.5)",
+    )
     # --- narrator mode options
     p.add_argument(
         "--log-csv",
@@ -270,8 +286,11 @@ def main():
 
     # ----------------------------------------------------------- mode setup
     obs_detector = None
+    ground_detector = None
     narrator = None
     sig_log = None
+    if args.ground_model:
+        ground_detector = GroundDetector(args.ground_model, gpu_id=-1)
     if args.mode == "obstacle":
         obs_detector = ObstacleDetector(args.obstacle_model, gpu_id=-1)
     else:
@@ -422,6 +441,7 @@ def main():
     delay_queue = deque()
     cue_active = False
     cue_steps = 0
+    cue_was_in_air = False
     wait_release = False
     blocked_run = False
     steps = 0
@@ -458,14 +478,20 @@ def main():
                 if announced and args.log:
                     print(f"step {steps:5d}  SPOTTER     ({obs_label}, conf={obs_conf:.2f})")
 
-            # Mario's state from RAM (used only for gating cue onsets)
+            # Mario's state: ground detector model (if enabled) or RAM (used only for gating cue onsets)
             ram = base.ram
             float_state = int(ram[RAM_FLOAT_STATE])
             y_speed = int(np.int8(ram[RAM_Y_SPEED]))
-            on_ground = float_state == 0
-            falling = float_state in (1, 2) and y_speed > 0
-            hud["mario"] = "ground" if on_ground else ("air, falling" if falling else "air, rising")
-            gate_open = args.gate == "off" or on_ground or (args.gate == "falling" and falling)
+            if ground_detector is not None:
+                on_ground, p_ground = ground_detector.predict(base.screen, thresh=args.ground_thresh)
+                falling = False
+                hud["mario"] = f"{'ground' if on_ground else 'air'} {p_ground:.0%}"
+                gate_open = args.gate == "off" or on_ground
+            else:
+                on_ground = float_state == 0
+                falling = float_state in (1, 2) and y_speed > 0
+                hud["mario"] = "ground" if on_ground else ("air, falling" if falling else "air, rising")
+                gate_open = args.gate == "off" or on_ground or (args.gate == "falling" and falling)
 
             if not advise_jump:
                 wait_release = False
@@ -481,6 +507,7 @@ def main():
                             ch_cue.play(snd_hold, loops=-1)
                         cue_active = True
                         cue_steps = 0
+                        cue_was_in_air = False
                         blocked_run = False
                         hud["onsets"] += 1
                         if args.log:
@@ -493,11 +520,15 @@ def main():
                             print(f"step {steps:5d}  blocked     ({hud['model']}, Mario {hud['mario']})")
             else:
                 cue_steps += 1
-                if (not advise_jump) or cue_steps >= args.max_cue_steps:
+                if ground_detector is not None and not on_ground:
+                    cue_was_in_air = True
+                landed = ground_detector is not None and cue_was_in_air and on_ground
+                if (not advise_jump) or landed or cue_steps >= args.max_cue_steps:
                     stop_cue(play_release=True)
+                    cue_was_in_air = False
                     wait_release = advise_jump
                     if args.log:
-                        why = "timeout" if advise_jump else "release"
+                        why = "landed" if landed else ("timeout" if advise_jump else "release")
                         tag = "cue stop   " if args.mode == "obstacle" else "tone stop  "
                         print(f"step {steps:5d}  {tag} (held {cue_steps} steps, {why})")
             hud["cue"] = cue_active
@@ -520,7 +551,7 @@ def main():
                     "cue_active": cue_active,
                     **narrator.log_fields(nout),
                     # ---- ground truth (RAM / env info), NOT available with a camera
-                    "truth_on_ground": on_ground,
+                    "truth_on_ground": float_state == 0,
                     "truth_float_state": float_state,
                     "truth_x": int(info.get("x_pos", 0)),
                     "truth_world": int(info.get("world", 0)),
@@ -546,6 +577,7 @@ def main():
                 # see it, so the narrator must detect level resets from the picture itself.
                 delay_queue.clear()
                 stop_cue()
+                cue_was_in_air = False
                 if obs_announcer is not None:
                     obs_announcer.reset()
                     hud["obs"] = "none"

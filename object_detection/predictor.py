@@ -26,10 +26,12 @@ AUDIO_EXTENSIONS = (".wav", ".mp3", ".ogg", ".m4a")
 class ObstacleDetector:
     """Wraps a trained ObstacleMobileNet checkpoint for single-frame RGB inference."""
 
+    _model_label = "obstacle"
+
     def __init__(self, ckpt_path=DEFAULT_OBSTACLE_MODEL, gpu_id=-1):
         self.ckpt_path = Path(ckpt_path)
         if not self.ckpt_path.exists():
-            raise FileNotFoundError(f"Obstacle model not found: {self.ckpt_path}")
+            raise FileNotFoundError(f"{self._model_label.capitalize()} model not found: {self.ckpt_path}")
 
         self.device = torch.device(f"cuda:{gpu_id}" if gpu_id >= 0 and torch.cuda.is_available() else "cpu")
         ckpt = torch.load(self.ckpt_path, map_location="cpu")
@@ -39,7 +41,7 @@ class ObstacleDetector:
         self.model.load_state_dict(ckpt["state_dict"])
         self.model.to(self.device)
         self.model.eval()
-        print(f"Loaded obstacle model {self.ckpt_path.name}: classes={self.classes} (device={self.device})")
+        print(f"Loaded {self._model_label} model {self.ckpt_path.name}: classes={self.classes} (device={self.device})")
 
     @torch.no_grad()
     def predict(self, rgb_frame):
@@ -52,6 +54,8 @@ class ObstacleDetector:
 
 class GroundDetector(ObstacleDetector):
     """Reuses ObstacleMobileNet to classify whether Mario is on_ground vs in_air."""
+
+    _model_label = "ground"
 
     def __init__(self, ckpt_path=DEFAULT_GROUND_MODEL, gpu_id=-1):
         super().__init__(ckpt_path=ckpt_path, gpu_id=gpu_id)
