@@ -22,17 +22,17 @@ Examples:
     # 2. Automated Camera-in-the-Loop ablation (noise-trained vs clean model)
     python tools/benchmark_gameplay.py --source camera --player bot --episodes 10 --delay-steps 2 \
         --model trained_models/lat_red_act_noise_cam_jump_model/SuperMarioBros-v0.dat \
-        --out logs/gameplay_cam_noise_d2.json
+        --out gameplay_cam_noise_d2.json
 
     python tools/benchmark_gameplay.py --source camera --player bot --episodes 10 --delay-steps 2 \
         --model trained_models/latency_red_action/SuperMarioBros-v0.dat \
-        --out logs/gameplay_cam_clean_d2.json
+        --out gameplay_cam_clean_d2.json
 
     # 3. Eyes-closed human evaluation (emulator vs camera)
     python tools/benchmark_gameplay.py --source emulator --player human --episodes 5 --hide-game \
-        --out logs/gameplay_human_emu.json
+        --out gameplay_human_emu.json
     python tools/benchmark_gameplay.py --source camera   --player human --episodes 5 \
-        --out logs/gameplay_human_cam.json
+        --out gameplay_human_cam.json
 """
 import argparse
 import csv
@@ -74,6 +74,7 @@ from camera.model_loader import load_policy  # noqa: E402
 from jump_model.environment import EpisodicLifeEnv  # noqa: E402
 
 SETTINGS_PATH = ROOT / "settings.json"
+BENCHMARK_LOGS_DIR = ROOT / "tools" / "benchmark_logs"
 DEFAULT_CAM_MODEL = ROOT / "trained_models" / "lat_red_act_noise_cam_jump_model" / "SuperMarioBros-v0.dat"
 DEFAULT_EMU_MODEL = ROOT / "trained_models" / "latency_red_action" / "SuperMarioBros-v0.dat"
 
@@ -499,7 +500,8 @@ def main():
                    help="seconds to show fresh 1-1 start between episodes (lets camera/human reset)")
     p.add_argument("--no-shadow", action="store_true", help="disable clean shadow model in camera mode")
     p.add_argument("--csv", default=None, help="optional per-step CSV log path")
-    p.add_argument("--out", default=None, help="JSON output path (default logs/gameplay_<...>.json)")
+    p.add_argument("--out", default=None,
+                   help="JSON output path in tools/benchmark_logs/ (default gameplay_<...>.json)")
     a = p.parse_args()
 
     if a.source == "camera" and a.fast:
@@ -900,9 +902,11 @@ def main():
     }
 
     print_summary(results)
-    out_path = Path(a.out) if a.out else (
-        ROOT / "logs" / f"gameplay_{a.source}_{a.player}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
-    )
+    if a.out:
+        out_p = Path(a.out)
+        out_path = BENCHMARK_LOGS_DIR / out_p if out_p.parent == Path(".") else out_p
+    else:
+        out_path = BENCHMARK_LOGS_DIR / f"gameplay_{a.source}_{a.player}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(results, indent=2))
     print(f"Saved results to {out_path}")

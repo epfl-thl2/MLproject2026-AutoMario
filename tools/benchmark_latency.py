@@ -12,7 +12,7 @@ measures the core audio-guidance delay against the jump model's 267 ms (--delay 
 
 Usage:
     python tools/benchmark_latency.py
-    python tools/benchmark_latency.py --camera 2 --denoise --out logs/latency_cam2.json
+    python tools/benchmark_latency.py --camera 2 --denoise --out latency_cam2.json
     python tools/benchmark_latency.py --skip-human        # camera + compute only
     python tools/benchmark_latency.py --skip-flash --skip-compute  # human reaction only
 """
@@ -46,6 +46,7 @@ from app.sources import CALIB_PATH, NES_H, NES_W, CameraSource, camera_name  # n
 from camera.model_loader import load_policy  # noqa: E402
 
 SETTINGS_PATH = ROOT / "settings.json"
+BENCHMARK_LOGS_DIR = ROOT / "tools" / "benchmark_logs"
 DEFAULT_MODEL = ROOT / "trained_models" / "lat_red_act_noise_cam_jump_model" / "SuperMarioBros-v0.dat"
 STEP_S = 4.0 / 60.0        # 66.67 ms (15 Hz decision clock)
 STEP_MS = STEP_S * 1000.0
@@ -527,7 +528,8 @@ def main():
     p.add_argument("--skip-flash", action="store_true", help="skip Stage 1 (glass-to-frame flash test)")
     p.add_argument("--skip-compute", action="store_true", help="skip Stage 2 (jump-cue compute benchmark)")
     p.add_argument("--skip-human", action="store_true", help="skip Stage 3 (audio + human reaction test)")
-    p.add_argument("--out", default=None, help="save JSON results to this path (default logs/latency_<timestamp>.json)")
+    p.add_argument("--out", default=None,
+                   help="save JSON results to tools/benchmark_logs/<name> (default latency_<timestamp>.json)")
     a = p.parse_args()
 
     pygame.init()
@@ -585,7 +587,11 @@ def main():
 
     print_report(results)
 
-    out_path = Path(a.out) if a.out else ROOT / "logs" / f"latency_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
+    if a.out:
+        out_p = Path(a.out)
+        out_path = BENCHMARK_LOGS_DIR / out_p if out_p.parent == Path(".") else out_p
+    else:
+        out_path = BENCHMARK_LOGS_DIR / f"latency_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(results, indent=2))
     print(f"Saved detailed results to {out_path}")
