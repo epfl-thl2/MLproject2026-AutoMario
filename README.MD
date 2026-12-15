@@ -86,7 +86,7 @@ The app lists every camera it finds. The camera films the screen you play on, so
 - **macOS:** the first time, allow the Terminal (or your editor) to use the camera, under System
   Settings > Privacy & Security > Camera.
 
-**Camera setup** (first time only): pick your camera, show level 1-1 on your screen, press **Capture**,
+**Camera setup** (first time only): pick your camera, press **Capture**,
 then click the four corners of the game picture (top-left, top-right, bottom-right, bottom-left).
 The calibration is saved and reused next time; use **Recalibrate** if the camera moved.
 
@@ -95,19 +95,6 @@ external emulator), open **two windows** of `python automario.py` side by side: 
 first window with **Jump cues** and **Narrator / Callouts** turned off, and run camera mode in the second
 window pointing your camera at the first window. Once calibrated, click the emulator window to control
 Mario while the camera window gives the audio guidance in the background.
-
-**While playing**, the panel on the right changes everything live. Hover over a control to see what
-it does:
-
-- **Style**: *Beep + narrator* (commentator) or *Glide + obstacles* (obstacle callouts)
-- **Jump cues** on/off and volume
-- **Ground check**: a new cue may only start while Mario stands on the ground. In the emulator this
-  comes from the game's memory; with a camera, from the ground detector
-- **Narrator**: on/off, voice (Mario-inspired, Vader-inspired, Ola-inspired, or a mix)
-- **Obstacle callouts**: on/off, minimum confidence, volume
-- **Jump model**, the **level** (model plays like a human) and **denoise** (camera)
-
-Settings are remembered in `settings.json`. **P** pauses, **Esc** goes back to the menu.
 
 ## How it works
 
@@ -163,9 +150,9 @@ The narrator only uses what a camera can see: the picture and the jump model's o
 
 - **`signals.py`** keeps track of game state
 - **`events.py`** turns these signals/state into events which equate to some dialogue
-- **`director.py`** picks which line to say and when:
-- **`lines.yaml`** holds the ~150 lines.
-- **`sounds/narrator/en/<voice>/`** holds the voices, pre-rendered
+- **`director.py`** picks which line to say and when
+- **`lines.yaml`** stores the ~150 lines
+- **`sounds/narrator/en/<voice>/`** stores the voices, pre-rendered
 
 ### Object detection (`object_detection/`)
 
