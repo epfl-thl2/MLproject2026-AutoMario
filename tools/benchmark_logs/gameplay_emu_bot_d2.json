@@ -1,0 +1,59 @@
+{
+  "meta": {
+    "timestamp": "2026-12-15T17:56:29",
+    "source": "emulator",
+    "player": "bot",
+    "model": "/home/ninh/Desktop/MLproject2026-AutoMario/trained_models/latency_red_action/SuperMarioBros-v0.dat",
+    "delay_steps": 2,
+    "denoise": false,
+    "camera_index": null,
+    "camera_name": null,
+    "cue_style": "tone",
+    "stuck_s": 8.0
+  },
+  "summary": {
+    "episodes": 1,
+    "clears": 0,
+    "deaths": 0,
+    "stuck": 1,
+    "clear_rate_pct": 0.0,
+    "max_x": {
+      "n": 1,
+      "mean": 435.0,
+      "std": 0.0,
+      "p50": 435.0,
+      "p95": 435.0,
+      "min": 435.0,
+      "max": 435.0
+    },
+    "progress_pct": {
+      "n": 1,
+      "mean": 12.66,
+      "std": 0.0,
+      "p50": 12.66,
+      "p95": 12.66,
+      "min": 12.66,
+      "max": 12.66
+    },
+    "death_positions_x": [
+      435
+    ],
+    "failure_causes": {
+      "policy_or_delay": 1
+    }
+  },
+  "episodes": [
+    {
+      "episode": 1,
+      "outcome": "stuck",
+      "flag_get": false,
+      "max_x": 435,
+      "progress_pct": 12.66,
+      "steps": 180,
+      "duration_s": 12.0,
+      "num_cues": 5,
+      "death_x": 435,
+      "failure_cause": "policy_or_delay"
+    }
+  ]
+}

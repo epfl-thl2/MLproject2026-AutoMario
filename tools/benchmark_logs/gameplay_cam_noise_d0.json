@@ -1,0 +1,153 @@
+{
+  "meta": {
+    "timestamp": "2026-12-15T19:42:49",
+    "source": "camera",
+    "player": "bot",
+    "model": "trained_models/lat_red_act_noise_cam_jump_model/SuperMarioBros-v0.dat",
+    "delay_steps": 0,
+    "denoise": false,
+    "camera_index": 2,
+    "camera_name": "DroidCam Virtual Camera",
+    "cue_style": "tone",
+    "stuck_s": 8.0
+  },
+  "summary": {
+    "episodes": 5,
+    "clears": 0,
+    "deaths": 5,
+    "stuck": 0,
+    "clear_rate_pct": 0.0,
+    "max_x": {
+      "n": 5,
+      "mean": 702.0,
+      "std": 0.0,
+      "p50": 702.0,
+      "p95": 702.0,
+      "min": 702.0,
+      "max": 702.0
+    },
+    "progress_pct": {
+      "n": 5,
+      "mean": 21.21,
+      "std": 0.0,
+      "p50": 21.21,
+      "p95": 21.21,
+      "min": 21.21,
+      "max": 21.21
+    },
+    "death_positions_x": [
+      702,
+      702,
+      702,
+      702,
+      702
+    ],
+    "failure_causes": {
+      "camera_late_cue": 5
+    },
+    "camera_vs_clean": {
+      "f1_lag0": 0.6145,
+      "best_lag_steps": 3,
+      "best_lag_ms": 200.0,
+      "f1_aligned": 0.9155,
+      "obs_corr_mean": 0.4263
+    }
+  },
+  "episodes": [
+    {
+      "episode": 1,
+      "outcome": "death",
+      "flag_get": false,
+      "max_x": 702,
+      "progress_pct": 21.21,
+      "steps": 98,
+      "duration_s": 6.53,
+      "num_cues": 7,
+      "death_x": 702,
+      "camera_vs_clean": {
+        "f1_lag0": 0.6377,
+        "best_lag_steps": 3,
+        "best_lag_ms": 200.0,
+        "f1_aligned": 0.8955,
+        "obs_corr_mean": 0.4399
+      },
+      "failure_cause": "camera_late_cue"
+    },
+    {
+      "episode": 2,
+      "outcome": "death",
+      "flag_get": false,
+      "max_x": 702,
+      "progress_pct": 21.21,
+      "steps": 98,
+      "duration_s": 6.53,
+      "num_cues": 7,
+      "death_x": 702,
+      "camera_vs_clean": {
+        "f1_lag0": 0.6087,
+        "best_lag_steps": 3,
+        "best_lag_ms": 200.0,
+        "f1_aligned": 0.9254,
+        "obs_corr_mean": 0.4373
+      },
+      "failure_cause": "camera_late_cue"
+    },
+    {
+      "episode": 3,
+      "outcome": "death",
+      "flag_get": false,
+      "max_x": 702,
+      "progress_pct": 21.21,
+      "steps": 98,
+      "duration_s": 6.53,
+      "num_cues": 7,
+      "death_x": 702,
+      "camera_vs_clean": {
+        "f1_lag0": 0.6176,
+        "best_lag_steps": 3,
+        "best_lag_ms": 200.0,
+        "f1_aligned": 0.9091,
+        "obs_corr_mean": 0.4273
+      },
+      "failure_cause": "camera_late_cue"
+    },
+    {
+      "episode": 4,
+      "outcome": "death",
+      "flag_get": false,
+      "max_x": 702,
+      "progress_pct": 21.21,
+      "steps": 98,
+      "duration_s": 6.53,
+      "num_cues": 7,
+      "death_x": 702,
+      "camera_vs_clean": {
+        "f1_lag0": 0.6087,
+        "best_lag_steps": 3,
+        "best_lag_ms": 200.0,
+        "f1_aligned": 0.9254,
+        "obs_corr_mean": 0.4092
+      },
+      "failure_cause": "camera_late_cue"
+    },
+    {
+      "episode": 5,
+      "outcome": "death",
+      "flag_get": false,
+      "max_x": 702,
+      "progress_pct": 21.21,
+      "steps": 98,
+      "duration_s": 6.53,
+      "num_cues": 8,
+      "death_x": 702,
+      "camera_vs_clean": {
+        "f1_lag0": 0.6,
+        "best_lag_steps": 3,
+        "best_lag_ms": 200.0,
+        "f1_aligned": 0.9118,
+        "obs_corr_mean": 0.418
+      },
+      "failure_cause": "camera_late_cue"
+    }
+  ]
+}
