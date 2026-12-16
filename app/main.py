@@ -550,7 +550,7 @@ class App:
         if self.who == "human" and self.source == "emulator":
             # the player must ONLY hold right and jump on the tone: that is all the model's cues assume
             l1 = ui.font(15, True).render("Hold RIGHT always · SPACE only while the tone plays", True, ui.FG)
-            l2 = ui.font(13).render("No other keys - the cues assume right + jump only  ·  P pause  ·  Esc menu",
+            l2 = ui.font(13).render("Don't press other keys!  ·  P pause  ·  Esc menu",
                                     True, ui.MUTED)
             win.blit(l1, l1.get_rect(topright=(GAME.right, BAR_Y)))
             win.blit(l2, l2.get_rect(topright=(GAME.right, BAR_Y + 20)))
