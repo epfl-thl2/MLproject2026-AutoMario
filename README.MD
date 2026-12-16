@@ -177,11 +177,27 @@ The narrator voices are made with [Chatterbox](https://github.com/resemble-ai/ch
 open-source voice-cloning text-to-speech model. It copies a voice from a ~10-second recording, with no
 training. Everything happens offline, once: the game then just plays the rendered clips.
 
-1. **Set up a separate voice environment** (Python 3.11 and ffmpeg):
+1. **Set up a separate voice environment.** Keep it apart from the game environment: Chatterbox
+   needs Python 3.11 and much newer packages than the game. Use **one** of the two options.
+
+   **Option A: conda** (also installs ffmpeg for you)
    ```bash
-   python3.11 -m venv .venv-voice && source .venv-voice/bin/activate
+   conda create -n automario-voice python=3.11
+   conda activate automario-voice
+   conda install -c conda-forge ffmpeg
    pip install -r requirements-voice.txt
    ```
+
+   **Option B: venv** (install ffmpeg yourself: `brew install ffmpeg` on macOS,
+   `sudo apt install ffmpeg` on Linux)
+   ```bash
+   python3.11 -m venv .venv-voice
+   source .venv-voice/bin/activate     # Windows: .venv-voice\Scripts\activate
+   pip install -r requirements-voice.txt
+   ```
+
+   Run steps 2 to 4 with this environment active, and switch back to the game environment
+   (`conda activate automario` or `source .venv/bin/activate`) for step 5.
 2. **Record yourself** for 10 to 30 seconds: quiet room, no music, lively, like a sports commentator.
    Then clean it up and cut out the best 10 seconds:
    ```bash
@@ -200,7 +216,7 @@ training. Everything happens offline, once: the game then just plays the rendere
    ```bash
    python tools/render_lines.py --backend chatterbox --voice alex
    ```
-5. **Start `python automario.py`** and pick **Alex** in the Voice list.
+5. **Start `python automario.py`** (in the game environment) and pick **Alex** in the Voice list.
 
 You can change or add lines in `camera/narrator/lines.yaml`; re-running `render_lines.py` only renders
 what changed.
