@@ -5,7 +5,7 @@ Render the narrator's line bank to audio clips + manifest.json, per language and
     python tools/render_lines.py --backend chatterbox --lang en --voice all     # cloned voices
     python tools/render_lines.py --backend espeak | silent         # Linux / testing
 
-Output: sounds/narrator/<lang>/<voice>/  (voice = "say" | "espeak" | "silent" | a name from
+Output: sounds/narrator/<voice>/  (voice = "say" | "espeak" | "silent" | a name from
 voices.yaml). The app's Voice picker lists every rendered voice.
 
 Clips are cached by (backend, voice settings, text): after editing lines.yaml only the changed
@@ -264,7 +264,7 @@ def main():
     cfg = load_lines(lines_file)
     settings = cfg.get("settings", {})
     rate = a.rate or settings.get("say_rate", 200)
-    out_root = Path(a.out) / a.lang
+    out_root = Path(a.out)
 
     if a.backend == "chatterbox":
         voices = cast[a.lang]["voices"]
