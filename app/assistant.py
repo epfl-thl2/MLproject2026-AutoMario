@@ -209,6 +209,6 @@ def voice_options():
         labels = {k: v.get("label", k) for k, v in cfg["languages"]["en"]["voices"].items()}
     except (ImportError, OSError, KeyError, TypeError):
         pass
-    found = sorted(p.parent.name for p in (NARRATOR_SOUNDS / "en").glob("*/manifest.json"))
+    found = sorted(p.parent.name for p in NARRATOR_SOUNDS.glob("*/manifest.json"))
     opts = [("mix", "Mix (all voices)")] if len(found) > 1 else []
     return opts + [(v, labels.get(v, v)) for v in found]

@@ -32,13 +32,30 @@ pretrained model as a starting point and simplified the action space, made sure 
 | Linux (Debian/Ubuntu) | `sudo apt install build-essential` |
 | Windows | [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/), workload "Desktop development with C++" |
 
-Then:
 
 ```bash
 git clone https://github.com/epfl-thl2/MLproject2026-AutoMario.git
 cd MLproject2026-AutoMario
+```
+
+**Option A: conda** (easiest if you don't have Python 3.11 installed; it downloads it for you)
+
+```bash
+conda create -n automario python=3.11
+conda activate automario
 pip install -r requirements.txt
 ```
+
+**Option B: venv** (built into Python; needs Python 3.9–3.11 already installed)
+
+```bash
+python3.11 -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+The environment has to be active whenever you run AutoMario: in a new terminal, run
+`conda activate automario` or `source .venv/bin/activate` again from the project folder.
 
 Notes:
 - On **macOS**, the first time you use a camera, allow your Terminal (or editor) to use it (see below).
@@ -46,6 +63,7 @@ Notes:
 ## Run
 
 ```bash
+conda activate automario           # or: source .venv/bin/activate
 python automario.py
 ```
 

@@ -18,8 +18,9 @@ NARRATOR_SOUNDS = Path(__file__).resolve().parents[2] / "sounds" / "narrator"
 
 
 def resolve_voice_dirs(lang="en", voice="mix"):
-    """sounds/narrator/<lang>/<voice>/ ; voice 'mix' = every rendered voice of that language."""
-    base = NARRATOR_SOUNDS / lang
+    """sounds/narrator/<voice>/ ; voice 'mix' = every rendered voice. (lang is kept for callers; all
+    voices are English.)"""
+    base = NARRATOR_SOUNDS
     if voice == "mix":
         return sorted(p.parent for p in base.glob("*/manifest.json"))
     return [base / voice]
